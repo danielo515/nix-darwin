@@ -1,0 +1,97 @@
+# Template: the ONLY part common to every deployment model. Checks each pull request and can be
+# called by the deploy workflow (deploy-*.yml) so a merge to main runs the same checks first;
+# preview.yml deploys a PR's preview after this workflow succeeds.
+# Replace every double-underscore placeholder and delete the __IF_…__ steps that do not apply; run
+# scripts/pin-actions.sh to turn @LATEST into SHA + tag. No provider credentials here: the e2e
+# suite runs against Alchemy's local stage in workerd.
+# Project with no deployment ("nothing/local"): add `push: { branches: [main] }` under `on:`.
+name: ci
+
+on:
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      # Directory of build output to hand to later jobs as the "build" artifact (empty = none).
+      artifact-path:
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # alchemy dev (the e2e stage) without an account: no telemetry, no tracking.
+  ALCHEMY_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@LATEST
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the integrity check compares with origin/main
+      # pnpm version from packageManager in package.json.
+      - uses: pnpm/action-setup@LATEST
+      - uses: actions/setup-node@LATEST
+        with:
+          # The major in flake.nix. Not `engines` (>=24 would pick the newest Node).
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # No model credential here: Jev rules (if installed) run only in the local pre-push hook.
+      # check = lint + type-check (+ infra:check, behaviors:check, english:check when present).
+      - run: pnpm run check
+      - run: pnpm run format:check
+      # __IF_INFRA__ keep this step only when the project has infra/ with sealed state.
+      - run: sh infra/check-state-secrets.sh
+      # __IF_ANTISLOP__ keep only when anti-slop is installed.
+      - run: pnpm run integrity
+      - run: pnpm run test
+      - run: pnpm run build
+      # __IF_TEST_LOGIN__ fails if test-only code reaches the production bundle.
+      - run: pnpm run scan:bundle
+      # __IF_BRANCH_SCRIPT__ the branch-deletion rules, against a throwaway repository.
+      - run: bash scripts/delete-merged-branches.test.sh
+
+      # __IF_E2E__ from here to the report upload: Playwright (WebKit + Chromium), local stage.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        id: playwright-cache
+        uses: actions/cache@LATEST
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-webkit-chromium
+      - name: Install Playwright browsers
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps webkit chromium
+      # The browsers come from the cache; their system libraries still need installing.
+      - name: Install Playwright system dependencies
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps webkit chromium
+      - run: pnpm run e2e
+      - if: failure()
+        uses: actions/upload-artifact@LATEST
+        with:
+          name: playwright-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - if: inputs.artifact-path != ''
+        uses: actions/upload-artifact@LATEST
+        with:
+          name: build
+          path: ${{ inputs.artifact-path }}
+          retention-days: 7

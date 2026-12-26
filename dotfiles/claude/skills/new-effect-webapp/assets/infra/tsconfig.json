@@ -1,0 +1,11 @@
+{
+  "extends": "@repo/config-typescript/base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"]
+  },
+  "include": ["alchemy.run.ts", "src"],
+  "exclude": ["node_modules", ".alchemy/tmp"]
+}

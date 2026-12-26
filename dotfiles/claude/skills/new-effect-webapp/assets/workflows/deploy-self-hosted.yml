@@ -1,0 +1,78 @@
+# Template: own host. Every merge to main runs the common CI and publishes a versioned GitHub
+# release (tarball + manifest.json) that the host's pull updater installs (assets/updater/).
+# ONLY for this model. Replace the double-underscore placeholders; run scripts/pin-actions.sh.
+name: release
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "infra/**", "**/*.md", ".githooks/**", ".gitguardian.yaml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    with:
+      artifact-path: __APP_DIST__
+
+  package:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@LATEST
+        with:
+          name: build
+          path: release/app
+      - name: Package
+        id: package
+        env:
+          VERSION: __MAJOR_MINOR__.${{ github.run_number }}
+        run: |
+          set -euo pipefail
+          echo '{"type":"module"}' > release/app/package.json
+          echo "$VERSION" > release/app/VERSION
+          echo "$GITHUB_SHA" > release/app/COMMIT
+          asset="__PROJECT__-$VERSION.tar.gz"
+          tar -C release/app -czf "release/$asset" .
+          sha256=$(sha256sum "release/$asset" | cut -d' ' -f1)
+          jq -n --arg version "$VERSION" --arg commit "$GITHUB_SHA" --arg asset "$asset" \
+            --arg sha256 "$sha256" '{version: $version, commit: $commit, asset: $asset, sha256: $sha256}' \
+            > release/manifest.json
+          rm -r release/app
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@LATEST
+        with:
+          name: release
+          path: release/
+          retention-days: 7
+
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Nothing from the repo or npm runs here: it only publishes what the package job built.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@LATEST
+        with:
+          name: release
+          path: release
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.package.outputs.version }}
+        run: |
+          gh release create "v$VERSION" release/* \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "v$VERSION" --notes "Commit $GITHUB_SHA"

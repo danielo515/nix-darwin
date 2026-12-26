@@ -1,0 +1,20 @@
+{
+  "name": "@repo/infra",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "type-check": "tsc --noEmit",
+    "plan": "alchemy plan --env-file ../.env --stage prod",
+    "deploy": "alchemy deploy --env-file ../.env --stage prod",
+    "clean": "git clean -xdf .cache dist node_modules tsconfig.tsbuildinfo"
+  },
+  "dependencies": {
+    "alchemy": "__ALCHEMY_VERSION__",
+    "effect": "__EFFECT_VERSION__"
+  },
+  "devDependencies": {
+    "@repo/config-typescript": "workspace:*",
+    "@types/node": "^24.0.0"
+  }
+}

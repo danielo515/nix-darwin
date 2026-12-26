@@ -1,0 +1,17 @@
+# /etc/systemd/system/__PROJECT__-update.service: one run of the updater (started by the timer).
+[Unit]
+Description=Install the newest __PROJECT__ release
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# GITHUB_TOKEN: fine-grained, read-only (contents:read) on this repository only. Mode 600.
+EnvironmentFile=/etc/__PROJECT__/updater.env
+ExecStart=/usr/local/bin/__PROJECT__-update
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/opt/__PROJECT__
+StateDirectory=__PROJECT__-update

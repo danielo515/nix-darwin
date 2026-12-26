@@ -1,0 +1,43 @@
+# Convenciones de serie: idioma, versión, comprobaciones
+
+## Idioma: código en inglés, UI en el idioma del usuario
+
+Decídelo en la entrevista y ponlo desde el primer commit: en bocado el cambio a posteriori tocó
+decenas de ficheros, rutas con redirecciones de las antiguas, endpoints OAuth e ids persistidos.
+
+- **Inglés**: identificadores, nombres de fichero, comentarios, títulos de test, rutas de la app y
+  de la API, parámetros de query, campos JSON, códigos de error, ids de comportamientos (`B-…`),
+  nombres y descripciones de herramientas MCP.
+- **Idioma de la UI**: textos de la interfaz, `aria-label`, mensajes de error que ve el usuario y
+  las guías de `.docs/` si el usuario las quiere en su idioma.
+- Ids ya persistidos (en base de datos o eventos) no se renombran: elige bien desde el principio.
+- `pnpm run english:check` (`assets/scripts/english-check.ts`, dentro de `check`): falla si una ruta,
+  un parámetro de query o un nombre de herramienta MCP contiene palabras del idioma de la UI o
+  letras no ASCII. Rellena la lista de palabras con el vocabulario del dominio.
+- Línea en AGENTS.md (plantilla `assets/docs/AGENTS.md`).
+
+## Versión: `/api/version` y build-info
+
+Para saber qué build corre cada dispositivo frente a la desplegada (PWA con service worker,
+pestañas viejas):
+
+- Contrato `packages/domain/src/Version.ts` (`assets/domain/Version.ts`): `{ sha, builtAt }`,
+  `sha` = hash corto o `dev`.
+- `scripts/build-info.ts` (`assets/scripts/build-info.ts`): `vite build` escribe
+  `apps/web/build/info.json` (fuera de `dist`, no se sirve, no se commitea) con `GITHUB_SHA` en CI
+  o `git rev-parse --short HEAD`, y lo compila en el bundle; `alchemy.run.ts` lo lee y pasa
+  `BUILD_SHA`/`BUILD_TIME` al Worker. Sin fichero: `dev` con un aviso.
+- `GET /api/version` en el Worker: lee la config en cada petición (un valor malo da `dev`, no tumba
+  el Worker), `cache-control: no-store`.
+- La UI (p. ej. en Ajustes) muestra la build del dispositivo y la publicada, y ofrece recargar si
+  difieren. Un e2e lo comprueba.
+- Sin UI (solo API): basta con `/api/version` y el smoke check.
+
+## `pnpm run check` completo
+
+`check` = lint + type-check (incluye `e2e:check`) + `infra:check` (si hay `alchemy.run.ts` en la
+raíz: `tsc -p tsconfig.infra.json` con `alchemy.run.ts` y `scripts/`) + `behaviors:check` +
+`english:check`. Todo lo que debe vigilar CI entra en `check`, así el agente solo recuerda un comando.
+
+Además, fuera de `check`: `format:check`, `integrity`, `test`, `build`, `scan:bundle` (si hay login
+de test) y `e2e`. La tabla de comandos va en `.docs/README.md`, con una línea por script.

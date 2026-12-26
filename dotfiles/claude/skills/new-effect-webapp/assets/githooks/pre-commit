@@ -1,0 +1,18 @@
+#!/bin/sh
+# Node 24 or newer: the Nix dev shell when available, else nvm or PATH (see lib/node-env.sh).
+# shellcheck source=lib/node-env.sh
+. "$(dirname "$0")/lib/node-env.sh"
+
+# Infrastructure (only when the project has infra/): the committed Alchemy state must stay sealed,
+# and the encrypted backup of the root .env must not fall behind.
+if [ -f infra/check-state-secrets.sh ]; then
+  sh infra/check-state-secrets.sh || exit 1
+fi
+
+if [ -f .env ] && [ -f infra/secrets-backup.sh ] && ! sh infra/secrets-backup.sh --check; then
+  echo "pre-commit: infra/secrets.env.enc is not the current .env; run sh infra/secrets-backup.sh and commit it" >&2
+fi
+
+# anti-slop: free rules on staged files (model credentials are stripped by modes/lint.ts, so Jev,
+# when installed, does not run here). Staged files the lint config ignores are not an error.
+exec pnpm exec node tools/oxlint/anti-slop/modes/lint.ts commit effect-tsgo --tsrs-lint vp lint --no-error-on-unmatched-pattern

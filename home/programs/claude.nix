@@ -21,6 +21,7 @@ in {
     ".claude/agents/descriptive-naming-reviewer.md".source = link "${config.dotfiles.path}/claude/agents/descriptive-naming-reviewer.md";
     ".claude/agents/effect-ts-enforcer.md".source = link "${config.dotfiles.path}/claude/agents/effect-ts-enforcer.md";
     ".claude/skills/explain-diff/SKILL.md".source = link "${config.dotfiles.path}/claude/skills/explain-diff/SKILL.md";
+    ".claude/skills/new-effect-webapp".source = link "${config.dotfiles.path}/claude/skills/new-effect-webapp";
     ".agents/.skill-lock.json".source = link "${config.dotfiles.path}/claude/skill-lock.json";
   };
 }

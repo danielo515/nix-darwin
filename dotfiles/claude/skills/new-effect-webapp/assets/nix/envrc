@@ -1,0 +1,8 @@
+# Loads the Nix dev shell from flake.nix (Node 24, the pnpm in packageManager, tools). Run `direnv allow` once.
+# With nix-direnv installed (recommended), `use flake` is cached and survives garbage collection;
+# without it, direnv's built-in `use flake` works too, only slower.
+watch_file package.json
+use flake
+
+# Never load .env here (no dotenv / dotenv_if_exists): it holds secrets that must not leak into every
+# shell and every tool started from this directory. Give .env only to the command that needs it.

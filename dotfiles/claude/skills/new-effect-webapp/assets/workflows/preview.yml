@@ -1,0 +1,228 @@
+# Template: one Alchemy stage per pull request (pr-<number>) on workers.dev. Replace
+# __PROD_ZONE__ (production's Cloudflare zone, e.g. example.com) and the app's secrets; run
+# scripts/pin-actions.sh. Off until the repository variable PREVIEWS_ENABLED is "true".
+# - Deploys after the "ci" workflow succeeds for the PR (workflow_run), so CI runs once per push.
+# - Destroys the stage when the PR closes.
+# Only PRs from branches of this repository get a preview: fork PRs never see the secrets of the
+# GitHub Environment "preview". workflow_run always runs this file from the default branch.
+#
+# A preview runs the PR's own code (alchemy.run.ts, the build, every dependency) with a Cloudflare
+# token, so that token must not be able to change production. It is its own secret,
+# PREVIEW_CLOUDFLARE_API_TOKEN (with PREVIEW_CLOUDFLARE_ACCOUNT_ID), kept only in the "preview"
+# Environment: never production's token, never a repository-level secret. The steps "Check the
+# stage name" and "Check the preview credentials" run from this trusted file before any PR code
+# and stop the job unless the stage is pr-<number> and the token cannot see the __PROD_ZONE__ zone
+# (nor, when PRODUCTION_CLOUDFLARE_ACCOUNT_ID is set, belongs to production's account). See
+# .docs/development/deploying.md, "Preview isolation" (references/release.md in the skill).
+#
+# Off unless the repository variable PREVIEWS_ENABLED is "true" (Settings → Secrets and
+# variables → Actions → Variables): both jobs are skipped, so PRs show no failing preview while
+# the preview credentials are not set up. Set it once those exist; no code change is needed.
+name: preview
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+
+# One queue per PR: a destroy waits for a running deploy; deploys are never cut halfway.
+concurrency:
+  group: preview-pr-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number }}
+  cancel-in-progress: false
+
+env:
+  ALCHEMY_TELEMETRY_DISABLED: "1"
+  DO_NOT_TRACK: "1"
+
+jobs:
+  deploy:
+    if: >-
+      vars.PREVIEWS_ENABLED == 'true' &&
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.pull_requests[0].number
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: preview
+    permissions:
+      contents: read
+      pull-requests: write # the preview URL comment
+    env:
+      PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
+    steps:
+      # A CI run that finishes after the PR closed must not bring the stage back.
+      - name: Check the PR is open
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }} # only the gh steps get the token, not pnpm install
+        run: |
+          state=$(gh pr view "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --json state --jq .state)
+          echo "open=$([ "$state" = OPEN ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      # Trusted code (this file, from the default branch), before the PR's code is checked out.
+      - name: Check the stage name
+        if: steps.pr.outputs.open == 'true'
+        run: |
+          set -eu
+          # Only pr-<number>: never prod or local, and nothing the PR's code chooses.
+          case "$PR_NUMBER" in
+            '' | *[!0-9]* | 0*) echo "::error::Not a PR number: '$PR_NUMBER'"; exit 1 ;;
+          esac
+          echo "STAGE=pr-$PR_NUMBER" >> "$GITHUB_ENV"
+      - name: Check the preview credentials cannot reach production
+        if: steps.pr.outputs.open == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          PRODUCTION_ACCOUNT_ID: ${{ vars.PRODUCTION_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::error::PREVIEW_CLOUDFLARE_API_TOKEN and PREVIEW_CLOUDFLARE_ACCOUNT_ID must be set in the preview Environment (see .docs/development/deploying.md, Preview isolation)"
+            exit 1
+          fi
+          if [ -n "${PRODUCTION_ACCOUNT_ID:-}" ] && [ "$CLOUDFLARE_ACCOUNT_ID" = "$PRODUCTION_ACCOUNT_ID" ]; then
+            echo "::error::The preview account is production's Cloudflare account"
+            exit 1
+          fi
+          # A preview never needs the __PROD_ZONE__ zone (it lives on workers.dev): a token that can
+          # see it could also move __PROD_DOMAIN__.
+          # Fails closed: an answer that is not a success (bad token, rate limit, outage) stops
+          # the job instead of counting as «no zone».
+          answer=$(curl --silent --show-error --retry 3 \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/zones?name=__PROD_ZONE__")
+          if [ "$(printf '%s' "$answer" | jq -r '.success')" != "true" ]; then
+            echo "::error::Cannot verify PREVIEW_CLOUDFLARE_API_TOKEN (Cloudflare API: $(printf '%s' "$answer" | jq -c '.errors'))"
+            exit 1
+          fi
+          visible=$(printf '%s' "$answer" | jq '[.result[] | select(.name == "__PROD_ZONE__")] | length')
+          if [ "$visible" != "0" ]; then
+            echo "::error::PREVIEW_CLOUDFLARE_API_TOKEN can see the __PROD_ZONE__ zone; previews need a token without it"
+            exit 1
+          fi
+          echo "Preview credentials: own token, no __PROD_ZONE__ zone."
+      - if: steps.pr.outputs.open == 'true'
+        uses: actions/checkout@LATEST
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - if: steps.pr.outputs.open == 'true'
+        uses: pnpm/action-setup@LATEST
+      - if: steps.pr.outputs.open == 'true'
+        uses: actions/setup-node@LATEST
+        with:
+          node-version: "24"
+          cache: pnpm
+      - if: steps.pr.outputs.open == 'true'
+        run: pnpm install --frozen-lockfile
+      # Every stage serves apps/web/dist, which is not committed: build it, and scan the bundle
+      # built from this exact commit, as the production deploy does.
+      - if: steps.pr.outputs.open == 'true'
+        run: pnpm run build
+      - if: steps.pr.outputs.open == 'true'
+        run: pnpm run scan:bundle
+      - name: Deploy (stage pr-N)
+        if: steps.pr.outputs.open == 'true'
+        run: pnpm exec alchemy deploy --stage "$STAGE" --yes 2>&1 | tee "$RUNNER_TEMP/deploy.log"
+        shell: bash -o pipefail {0}
+        env:
+          # The preview's own token and account, never production's (see the header).
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          ALCHEMY_STATE_PASSPHRASE: ${{ secrets.ALCHEMY_STATE_PASSPHRASE }}
+          # __APP_SECRETS__: the preview's own values (scripts/generate-secrets.sh preview).
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+      - name: Comment the preview URL
+        if: steps.pr.outputs.open == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -eu
+          url=$(grep -oE 'https://[A-Za-z0-9.-]+\.workers\.dev' "$RUNNER_TEMP/deploy.log" | tail -1 || true)
+          [ -n "$url" ] || url="(no workers.dev URL in the deploy log; see the workflow run)"
+          marker='<!-- app-preview -->'
+          body=$(printf '%s\n**Preview** (stage pr-%s, commit %s): %s\n' "$marker" "$PR_NUMBER" "$HEAD_SHA" "$url")
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | tail -1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$PR_NUMBER/comments" -f body="$body" > /dev/null
+          fi
+
+  destroy:
+    if: >-
+      vars.PREVIEWS_ENABLED == 'true' &&
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: preview
+    env:
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Check the preview credentials cannot reach production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          PRODUCTION_ACCOUNT_ID: ${{ vars.PRODUCTION_CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -eu
+          if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then
+            echo "::error::PREVIEW_CLOUDFLARE_API_TOKEN and PREVIEW_CLOUDFLARE_ACCOUNT_ID must be set in the preview Environment (see .docs/development/deploying.md, Preview isolation)"
+            exit 1
+          fi
+          if [ -n "${PRODUCTION_ACCOUNT_ID:-}" ] && [ "$CLOUDFLARE_ACCOUNT_ID" = "$PRODUCTION_ACCOUNT_ID" ]; then
+            echo "::error::The preview account is production's Cloudflare account"
+            exit 1
+          fi
+          # A preview never needs the __PROD_ZONE__ zone (it lives on workers.dev): a token that can
+          # see it could also move __PROD_DOMAIN__.
+          # Fails closed: an answer that is not a success (bad token, rate limit, outage) stops
+          # the job instead of counting as «no zone».
+          answer=$(curl --silent --show-error --retry 3 \
+            --header "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/zones?name=__PROD_ZONE__")
+          if [ "$(printf '%s' "$answer" | jq -r '.success')" != "true" ]; then
+            echo "::error::Cannot verify PREVIEW_CLOUDFLARE_API_TOKEN (Cloudflare API: $(printf '%s' "$answer" | jq -c '.errors'))"
+            exit 1
+          fi
+          visible=$(printf '%s' "$answer" | jq '[.result[] | select(.name == "__PROD_ZONE__")] | length')
+          if [ "$visible" != "0" ]; then
+            echo "::error::PREVIEW_CLOUDFLARE_API_TOKEN can see the __PROD_ZONE__ zone; previews need a token without it"
+            exit 1
+          fi
+          echo "Preview credentials: own token, no __PROD_ZONE__ zone."
+      # The base branch: trusted code, and it exists even when the PR branch was deleted.
+      - uses: actions/checkout@LATEST
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.ref }}
+      - uses: pnpm/action-setup@LATEST
+      - uses: actions/setup-node@LATEST
+        with:
+          node-version: "24"
+          cache: pnpm
+      # No build: `alchemy destroy` imports alchemy.run.ts for its providers and state store but
+      # never runs the program. It needs the installed dependencies, the Cloudflare credentials
+      # and the state passphrase.
+      - run: pnpm install --frozen-lockfile
+      - name: Destroy (stage pr-N)
+        run: |
+          set -eu
+          case "$PR_NUMBER" in
+            '' | *[!0-9]* | 0*) echo "::error::Not a PR number: '$PR_NUMBER'"; exit 1 ;;
+          esac
+          pnpm exec alchemy destroy --stage "pr-$PR_NUMBER" --yes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.PREVIEW_CLOUDFLARE_ACCOUNT_ID }}
+          ALCHEMY_STATE_PASSPHRASE: ${{ secrets.ALCHEMY_STATE_PASSPHRASE }}

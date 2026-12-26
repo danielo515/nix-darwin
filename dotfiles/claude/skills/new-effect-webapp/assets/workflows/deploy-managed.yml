@@ -1,0 +1,91 @@
+# Template: managed platform (Cloudflare, Fly, Vercel...). Every merge to main runs the common CI,
+# deploys from CI and smoke-checks production. NO GitHub release, tarball, manifest or updater.
+# Replace the double-underscore placeholders; run scripts/pin-actions.sh. Never enabled without the user's yes:
+# it needs the provider token as a secret of the GitHub Environment __ENVIRONMENT__ (never a
+# repository-level secret: those reach every job, previews included).
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: [".docs/**", "docs/**", "**/*.md", ".githooks/**", ".gitguardian.yaml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a deploy halfway; queue the next one.
+concurrency:
+  group: deploy-__STAGE__
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  deploy:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: __ENVIRONMENT__ # e.g. production: restrict it to main, optionally require approval
+      url: https://__PROD_DOMAIN__
+    env:
+      ALCHEMY_TELEMETRY_DISABLED: "1"
+      DO_NOT_TRACK: "1"
+    steps:
+      - uses: actions/checkout@LATEST
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@LATEST
+      - uses: actions/setup-node@LATEST
+        with:
+          node-version: "24"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Build artifacts are not committed: build here, and scan the bundle built from this exact
+      # commit before it can reach production (__IF_TEST_LOGIN__ for the scan).
+      - run: pnpm run build
+      - run: pnpm run scan:bundle
+      # --- Variant A: Alchemy (run from the dir holding alchemy.run.ts) with REMOTE state
+      # (Cloudflare.state() + passphraseEncryption()); no sealed local state in CI.
+      - name: Deploy (stage __STAGE__)
+        run: pnpm exec alchemy deploy --stage __STAGE__ --yes
+        env:
+          # __PROVIDER_SECRETS__: the provider's credentials and the app's secrets, for example:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          ALCHEMY_STATE_PASSPHRASE: ${{ secrets.ALCHEMY_STATE_PASSPHRASE }}
+          SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+      # --- Variant B (instead of A): the platform's native deploy, e.g. `pnpm exec wrangler deploy`,
+      # `flyctl deploy --remote-only`. Delete variant A and the infra/ package if you use this.
+      - name: Smoke check production
+        env:
+          BASE_URL: https://__PROD_DOMAIN__
+        run: |
+          set -eu
+          # The API answers the JSON string "ok"; accept the bare word too.
+          body=$(curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors "$BASE_URL/api/health")
+          if [ "$body" != '"ok"' ] && [ "$body" != "ok" ]; then
+            echo "::error::/api/health answered '$body', expected ok"; exit 1
+          fi
+          # __IF_TEST_LOGIN__ the test-only login must not exist in production.
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$BASE_URL/__test/login")
+          if [ "$status" != "404" ]; then
+            echo "::error::POST /__test/login answered $status in production, expected 404"; exit 1
+          fi
+          # Security headers on the page (asset layer) and the API (Worker).
+          for path in / /api/health; do
+            headers=$(curl --silent --show-error --head "$BASE_URL$path" | tr -d '\r')
+            for expected in \
+              "content-security-policy: default-src 'self'" \
+              "frame-ancestors 'none'" \
+              "strict-transport-security: max-age=31536000; includeSubDomains" \
+              "x-content-type-options: nosniff" \
+              "cross-origin-opener-policy: same-origin"; do
+              if ! printf '%s\n' "$headers" | grep -qiF -- "$expected"; then
+                echo "::error::$path is missing '$expected'"; exit 1
+              fi
+            done
+          done
+          echo "health ok, /__test/login 404, security headers present"

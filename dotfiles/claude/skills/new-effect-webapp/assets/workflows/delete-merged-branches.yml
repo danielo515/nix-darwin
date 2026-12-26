@@ -1,0 +1,42 @@
+# Template (with scripts/delete-merged-branches.sh and its .test.sh). Every push to main: deletes on origin the branches that this push merged. "Automatically delete
+# head branches" only acts on PRs merged on GitHub; we also merge locally and push main.
+# The rules (protected list, open PRs, what counts as merged by this push) live in
+# scripts/delete-merged-branches.sh, tested by scripts/delete-merged-branches.test.sh.
+name: delete-merged-branches
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write # delete branch refs
+  pull-requests: read # list open PRs, whose branches are never deleted
+
+concurrency:
+  group: delete-merged-branches-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # All branches and history, to test ancestry. Deletions go through the API with GH_TOKEN,
+      # so the checkout keeps no credentials.
+      - uses: actions/checkout@LATEST
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Delete branches merged by this push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          # Long-lived branches that are never deleted besides main (space-separated).
+          PROTECTED_BRANCHES: "__PROTECTED_BRANCHES__"
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.event.after }}
+        run: >-
+          scripts/delete-merged-branches.sh
+          --before "$BEFORE"
+          --after "$AFTER"
+          --delete-with github
+          --summary "$GITHUB_STEP_SUMMARY"

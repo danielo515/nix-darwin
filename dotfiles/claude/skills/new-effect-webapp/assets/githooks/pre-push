@@ -1,0 +1,10 @@
+#!/bin/sh
+# Node 24 or newer: the Nix dev shell when available, else nvm or PATH (see lib/node-env.sh).
+# shellcheck source=lib/node-env.sh
+. "$(dirname "$0")/lib/node-env.sh"
+
+# anti-slop: every rule (Jev too when installed and TYPESAFE_API_KEY is set), then the integrity
+# check against the default branch.
+set -e
+pnpm exec node tools/oxlint/anti-slop/modes/lint.ts push effect-tsgo --tsrs-lint vp lint
+pnpm run integrity

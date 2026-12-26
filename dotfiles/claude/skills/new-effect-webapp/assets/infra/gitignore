@@ -1,0 +1,4 @@
+# Alchemy: commit the (sealed) state, not logs or caches.
+.alchemy/*
+!.alchemy/state/
+!.alchemy/state.format.json

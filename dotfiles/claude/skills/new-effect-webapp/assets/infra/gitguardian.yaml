@@ -1,0 +1,8 @@
+# GitGuardian (dashboard and ggshield). Copy to the repository root as .gitguardian.yaml.
+version: 2
+secret:
+  ignored_paths:
+    # Sealed Alchemy state: every secret in it is AES-GCM ciphertext. Its first line,
+    # `alchemy:sealed:1:passphrase:<wrapped data key>`, changes on each deploy and trips the
+    # "Generic Password" detector. infra/check-state-secrets.sh is the check on these files instead.
+    - "infra/.alchemy/state/**"

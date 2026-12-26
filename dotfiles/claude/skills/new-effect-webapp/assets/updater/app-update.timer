@@ -1,0 +1,11 @@
+# /etc/systemd/system/__PROJECT__-update.timer: the "alarm clock" that wakes the updater.
+[Unit]
+Description=Check for a new __PROJECT__ release every 5 minutes
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30s
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,21 @@
+# /etc/systemd/system/__PROJECT__.service: runs the installed release (the `current` link).
+[Unit]
+Description=__PROJECT__
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__PROJECT__
+EnvironmentFile=-/etc/__PROJECT__/app.env
+WorkingDirectory=/opt/__PROJECT__/current
+ExecStart=/usr/bin/node /opt/__PROJECT__/current/index.js
+Restart=on-failure
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+StateDirectory=__PROJECT__
+
+[Install]
+WantedBy=multi-user.target
