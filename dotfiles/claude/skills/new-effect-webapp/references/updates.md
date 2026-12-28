@@ -34,8 +34,7 @@ Los estados son una unión del dominio (`Schema.TaggedUnion`), cada uno con su t
 
 **Comparar.** `GET /api/version` contra el sello compilado en el bundle. Es nueva si el `sha` es otro
 **y** su `builtAt` es posterior: durante un despliegue puede contestar un servidor con la anterior. `dev`
-nunca es nueva. El sello se escribe antes de construir y fuera de la caché de tareas (`vp`), que
-repetiría el del commit anterior.
+nunca es nueva. Quién escribe el sello y cuándo: [conventions.md](conventions.md).
 
 **Cuándo comprueba.** Al abrir, al volver a la app (`visibilitychange`), al recuperar la red y cada 30
 minutos a la vista. Una petición a la vez, con un mínimo entre comprobaciones salvo que se pulse el
@@ -79,8 +78,8 @@ mismas reglas; tampoco ahí recarga sola.
 
 La lógica (comparar, estados, aplazar) vive en `packages/domain`, con tests unitarios; la vista solo
 pinta. En e2e, en los dos motores y con **builds reales de sellos distintos**, no con un
-`/api/version` simulado: cada `vite build` con su carpeta y su sello (el fichero del sello, por
-variable de entorno), y el test cambia cuál se sirve. Sin service worker, las que apliquen:
+`/api/version` simulado: cada `vite build` con su carpeta y su sello
+(`BUILD_INFO_FILE`), y el test cambia cuál se sirve. Sin service worker, las que apliquen:
 
 1. De A a B: aviso, «Actualizar», y después corre B y la sección dice que es la última.
 2. De A a B a C sin recargar la pestaña de A: sigue cargando sus trozos.

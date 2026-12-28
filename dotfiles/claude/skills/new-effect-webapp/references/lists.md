@@ -82,4 +82,6 @@ endpoint responde una lista entera sin decir por qué está acotada (`BoundedLis
 - Mide con selectores CSS: los de rol de Playwright recorren todos los nodos y falsean el tiempo.
 
 Si la app aún no tiene ninguna lista que pueda crecer, la fila `B-long-lists` se queda con un
-`test.fixme`: `behaviors:check` la nombra como pendiente en cada pasada. La primera lista la cierra.
+`test.fixme`: `behaviors:check` la nombra en cada pasada con su motivo, el de `mayWait`. **La primera
+lista que pueda crecer escribe el test y borra esa línea de `mayWait`**: desde ahí, sin test no hay
+`check` en verde.

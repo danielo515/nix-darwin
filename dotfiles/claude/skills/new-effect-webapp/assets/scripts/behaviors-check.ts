@@ -28,13 +28,21 @@ const testRoots: ReadonlyArray<string> = [
 
 /**
  * What every app with a UI has from its first day, asked for or not (references/updates.md and
- * lists.md of the skill). Only `canWait` rows may be pending, while the app has no such list yet.
- * Take one out only if the user said so, with the reason here.
+ * lists.md of the skill). Take one out only if the user said so, with the reason here.
  */
-const requiredBehaviors = [
-  { id: "B-app-update", canWait: false },
-  { id: "B-long-lists", canWait: true },
-] as const;
+const requiredBehaviors: ReadonlyArray<string> = [
+  "B-app-update",
+  "B-long-lists",
+];
+
+/**
+ * The required rows that may still have no test that runs, and why. The first list that can grow
+ * takes its line out: from then on the check fails without its test.
+ */
+const mayWait: ReadonlyArray<{
+  readonly id: string;
+  readonly because: string;
+}> = [{ id: "B-long-lists", because: "the app has no list that can grow yet" }];
 
 class BehaviorsError extends Schema.TaggedError<
   BehaviorsError,
@@ -101,6 +109,13 @@ interface TaggedFile {
   readonly running: ReadonlyArray<string>;
 }
 
+/** Why the behaviour `id` may wait for its test, if it may. */
+const reasonToWait = (id: string) =>
+  Option.map(
+    Array.findFirst(mayWait, (waiting) => waiting.id === id),
+    ({ because }) => because,
+  );
+
 /** The behaviours whose tests are all waiting to be written. */
 export const pendingBehaviors = (
   behaviors: ReadonlyArray<Behavior>,
@@ -137,12 +152,12 @@ export const findProblems = (
 
   const pending = pendingBehaviors(behaviors, tagged);
 
-  const missing = Array.flatMap(requiredBehaviors, ({ id, canWait }) => {
+  const missing = Array.flatMap(requiredBehaviors, (id) => {
     if (!Array.contains(known, id)) {
       return [`${id}: every app with a UI has this row`];
     }
 
-    return !canWait && Array.contains(pending, id)
+    return Array.contains(pending, id) && Option.isNone(reasonToWait(id))
       ? [`${id}: none of its tests runs, and this one cannot wait`]
       : [];
   });
@@ -235,7 +250,15 @@ const program = Effect.gen(function* () {
 
   if (pending.length > 0) {
     yield* Console.log(
-      `Pending, with no test that runs: ${Array.join(pending, ", ")}.`,
+      `Pending, with no test that runs: ${Array.join(
+        Array.map(pending, (id) =>
+          Option.match(reasonToWait(id), {
+            onNone: () => id,
+            onSome: (because) => `${id} (${because})`,
+          }),
+        ),
+        ", ",
+      )}.`,
     );
   }
 

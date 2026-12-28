@@ -1,5 +1,5 @@
-// Template (scripts/build-info.ts). The build stamp: which commit a build of the PWA came from and when it was built. `vite build`
-// writes it next to the bundle (apps/web/vite.config.ts) and compiles it into the bundle;
+// Template (scripts/build-info.ts). The build stamp: which commit a build of the PWA came from and when it was built.
+// `write-build-info.ts` writes it before every build and `vite build` compiles it into the bundle;
 // alchemy.run.ts reads the file and gives the Worker the same values (`GET /api/version`), so the
 // app can tell when the device runs an older build than the one deployed.
 import {
@@ -18,7 +18,7 @@ import {
   String as Str,
 } from "effect";
 
-/** Where `vite build` writes the stamp: outside `dist`, so it is never served. Not committed. */
+/** Where `write-build-info.ts` writes the stamp: outside `dist`, so it is never served. Not committed. */
 export const buildInfoDir = "apps/web/build";
 
 export const buildInfoPath = `${buildInfoDir}/info.json`;
@@ -59,7 +59,7 @@ export const buildStamp = (input: {
 export const encodeBuildInfo = Schema.encodeEffect(BuildInfoJson);
 
 /**
- * The stamp of the last `vite build` under `root`. No file (a stage run without building the
+ * The stamp of the last build under `root`. No file (a stage run without building the
  * PWA first) is `dev`; a file that does not decode stops the run.
  */
 export const readBuildInfo = Effect.fn("readBuildInfo")(function* (

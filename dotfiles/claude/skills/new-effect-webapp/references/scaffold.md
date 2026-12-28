@@ -85,7 +85,8 @@ cada bloque con su commit y `pnpm run check` en verde:
    scripts en `package.json` y dentro de `check`; `tsconfig.infra.json` si hay scripts o
    `alchemy.run.ts` en la raíz; `AGENTS.md` desde `assets/docs/AGENTS.md`.
 2. **Worker** (Cloudflare): `SecurityHeaders.ts` + `ResponseHeaders.ts` (middleware global),
-   `/api/health` y `/api/version` (`Version.ts` en `packages/domain`, `scripts/build-info.ts`).
+   `/api/health` y `/api/version` (`Version.ts` en `packages/domain`,
+   `scripts/build-info.ts` y `scripts/write-build-info.ts`, que el `build` raíz ejecuta primero).
 3. **Infra** ([infra-alchemy.md](infra-alchemy.md)): `alchemy.run.ts` por stages +
    `scripts/stage-entry.ts`; `pnpm run dev` levanta el stage local.
 4. **Auth y login de test** ([security.md](security.md)): `apps/worker/src/testing/`,
@@ -97,7 +98,8 @@ cada bloque con su commit y `pnpm run check` en verde:
    que instalen una versión sin esto no se enteran de las siguientes.
 7. **Listas** ([lists.md](lists.md)): con API, `Page.ts` y `Page.test.ts` en `packages/domain`; con UI,
    la pieza que corta y trae más, en el kit; el inventario en `.docs/development/architecture.md`.
-   Las listas que ya pinte el scaffold nacen cortadas; si no hay ninguna, `test.fixme`.
+   Las listas que ya pinte el scaffold nacen cortadas; si no hay ninguna, `test.fixme`, y se cierra
+   con la primera.
 8. **Comportamientos** ([e2e.md](e2e.md), con UI): `.docs/product/behaviors.md` y
    `scripts/behaviors-check.ts`, dentro de `check`. Exige las filas de los pasos 6 y 7.
 9. **CI/CD y ramas** ([release.md](release.md), [branches.md](branches.md)): workflows, scripts de

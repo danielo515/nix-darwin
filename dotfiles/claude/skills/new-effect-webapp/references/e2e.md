@@ -61,5 +61,5 @@ alguno o sobra un id. Empieza con los 3-5 que salgan de los ejemplos de uso de l
 
 Dos filas vienen puestas y el script las exige en toda app con UI: `B-app-update`
 ([updates.md](updates.md)), que no puede quedar pendiente, y `B-long-lists` ([lists.md](lists.md)), que
-solo espera (`test.fixme`) mientras no haya ninguna lista que pueda crecer. Sin e2e, sus tests van en
+solo espera (`test.fixme` y su línea en `mayWait`) mientras no haya ninguna lista que pueda crecer. Sin e2e, sus tests van en
 Vitest. Lo pendiente se nombra en cada pasada.

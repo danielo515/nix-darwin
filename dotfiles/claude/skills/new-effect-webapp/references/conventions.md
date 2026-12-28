@@ -23,10 +23,14 @@ pestañas viejas):
 
 - Contrato `packages/domain/src/Version.ts` (`assets/domain/Version.ts`): `{ sha, builtAt }`,
   `sha` = hash corto o `dev`.
-- `scripts/build-info.ts` (`assets/scripts/build-info.ts`): `vite build` escribe
+- `scripts/write-build-info.ts` y `scripts/build-info.ts` (en `assets/scripts/`): escriben
   `apps/web/build/info.json` (fuera de `dist`, no se sirve, no se commitea) con `GITHUB_SHA` en CI
-  o `git rev-parse --short HEAD`, y lo compila en el bundle; `alchemy.run.ts` lo lee y pasa
-  `BUILD_SHA`/`BUILD_TIME` al Worker. Sin fichero: `dev` con un aviso.
+  o `git rev-parse --short HEAD`. Va **antes** de construir y fuera de la caché de tareas de `vp`, que
+  repetiría el sello de otro commit: `"build": "node scripts/write-build-info.ts && pnpm --recursive run build"`.
+- `apps/web/vite.config.ts` solo lo lee y lo compila en el bundle (`define: { __BUILD_INFO__ }`), y en
+  `sw.js` si lo hay; la ruta admite una variable de entorno (`BUILD_INFO_FILE`) para que los e2e
+  construyan dos versiones. `alchemy.run.ts` lee el mismo fichero y pasa `BUILD_SHA`/`BUILD_TIME` al
+  Worker. Sin fichero: `dev` con un aviso.
 - `GET /api/version` en el Worker: lee la config en cada petición (un valor malo da `dev`, no tumba
   el Worker), `cache-control: no-store`.
 - Con UI, `/api/version` es solo la mitad: la sección «Versión» en Ajustes, el aviso y la

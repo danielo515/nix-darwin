@@ -13,7 +13,7 @@ What the users do every day and must never break, even if everything else passes
 1. A new or changed behaviour: add or fix its row and put `@B-id` at the end of its test's title.
 2. `pnpm exec playwright test --grep @B-id` runs only that behaviour's tests.
 3. Reference pictures (`e2e/visual.test.ts`) run inside `pnpm run e2e`, on macOS only. An intended visual change: `pnpm run e2e:visual:update`, review the PNGs in the diff, commit them.
-4. `B-app-update` and `B-long-lists` are required: the check fails without their rows. Only `B-long-lists` may wait (`test.fixme`), until the app has its first list that can grow.
+4. `B-app-update` and `B-long-lists` are required: the check fails without their rows. Only `B-long-lists` may wait (`test.fixme`), until the app has its first list that can grow: that one writes the test and takes the row out of `mayWait` in `scripts/behaviors-check.ts`.
 
 ## The list
 

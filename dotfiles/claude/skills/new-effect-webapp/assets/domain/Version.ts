@@ -25,5 +25,5 @@ export type BuildInfo = typeof BuildInfo.Type;
 /** A build that does not know where it came from. */
 export const unknownBuild: BuildInfo = { sha: "dev", builtAt: Option.none() };
 
-/** The build stamp as JSON text: what `vite build` writes and the PWA reads back. */
+/** The build stamp as JSON text: what `write-build-info.ts` writes and the PWA reads back. */
 export const BuildInfoJson = Schema.fromJsonString(BuildInfo);
