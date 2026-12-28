@@ -69,6 +69,17 @@ jobs:
           if [ "$body" != '"ok"' ] && [ "$body" != "ok" ]; then
             echo "::error::/api/health answered '$body', expected ok"; exit 1
           fi
+          # The deployed build says which commit it is: `dev` or an old one would leave every device
+          # without update notices. It may take some seconds to reach every edge.
+          expected=$(printf '%.7s' "$GITHUB_SHA")
+          for attempt in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            served=$(curl --silent --show-error "$BASE_URL/api/version" | jq -r '.sha' || true)
+            if [ "$served" = "$expected" ]; then break; fi
+            sleep 5
+          done
+          if [ "$served" != "$expected" ]; then
+            echo "::error::/api/version answers '$served', expected $expected"; exit 1
+          fi
           # __IF_TEST_LOGIN__ the test-only login must not exist in production.
           status=$(curl --silent --output /dev/null --write-out '%{http_code}' -X POST "$BASE_URL/__test/login")
           if [ "$status" != "404" ]; then
@@ -88,4 +99,4 @@ jobs:
               fi
             done
           done
-          echo "health ok, /__test/login 404, security headers present"
+          echo "health ok, version $expected, /__test/login 404, security headers present"

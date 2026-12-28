@@ -58,3 +58,8 @@ Por defecto en toda web-app con UI. Implementación de referencia (solo lectura)
 diarios con id `B-…` y sus ficheros de test; cada test acaba su título en `@B-id` y
 `pnpm run behaviors:check` (`assets/scripts/behaviors-check.ts`, dentro de `check`) falla si falta
 alguno o sobra un id. Empieza con los 3-5 que salgan de los ejemplos de uso de la entrevista.
+
+Dos filas vienen puestas y el script las exige en toda app con UI: `B-app-update`
+([updates.md](updates.md)), que no puede quedar pendiente, y `B-long-lists` ([lists.md](lists.md)), que
+solo espera (`test.fixme`) mientras no haya ninguna lista que pueda crecer. Sin e2e, sus tests van en
+Vitest. Lo pendiente se nombra en cada pasada.

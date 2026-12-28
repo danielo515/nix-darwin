@@ -22,7 +22,10 @@ El objetivo es que el proyecto nazca con lo que en bocado costó muchas iteracio
   como opciones cuando el proyecto las pide.
 - **Base de serie** (se aplica sin preguntar si encaja con la forma elegida; va en el resumen):
   código/API/URLs en inglés con `english:check` y UI en el idioma del usuario; `/api/version` con
-  build-info; cabeceras de seguridad (CSP, HSTS solo en https…) y smoke check tras cada deploy;
+  build-info y, con UI, sección «Versión» en Ajustes con aviso y actualización
+  ([updates.md](references/updates.md)); ninguna lista que pueda crecer se pide ni se pinta entera
+  ([lists.md](references/lists.md)); cabeceras de seguridad (CSP, HSTS solo en https…) y smoke check
+  tras cada deploy;
   e2e en WebKit + Chromium contra el stage local, en CI y en local antes de cada push; con usuarios
   en e2e, login de test con 7 barreras y `scan:bundle`; `behaviors.md` + `behaviors:check`;
   `flake.nix` + `.envrc` (direnv, nunca carga `.env`) siempre, sin `.nvmrc`;
@@ -54,7 +57,8 @@ El objetivo es que el proyecto nazca con lo que en bocado costó muchas iteracio
    ([dev-env.md](references/dev-env.md)), `stack-effect create`, adelgazar la demo, rigor
    ([strictness.md](references/strictness.md)), anti-slop y hooks
    ([anti-slop.md](references/anti-slop.md)), base de serie ([conventions.md](references/conventions.md),
-   [security.md](references/security.md), [e2e.md](references/e2e.md)) y guía para agentes
+   [security.md](references/security.md), [e2e.md](references/e2e.md)), versión y actualización
+   ([updates.md](references/updates.md)), listas ([lists.md](references/lists.md)) y guía para agentes
    ([agents-docs.md](references/agents-docs.md)).
 4. **Según el modelo de despliegue elegido:** CI, despliegue, previews y secretos
    ([release.md](references/release.md)), infraestructura con Alchemy
@@ -68,7 +72,14 @@ El objetivo es que el proyecto nazca con lo que en bocado costó muchas iteracio
    verdad con un fichero de prueba que luego borras. `nix flake check` (y los comandos anteriores
    dentro de `nix develop -c`). Si hay infra
    sellada, `sh infra/check-state-secrets.sh`.
-6. **Informa**: qué se generó, versiones resueltas y piezas bajadas, decisiones abiertas y pasos
+   Y con la app abierta, porque es lo que más se olvida:
+   - **Versión** (con UI): publica dos builds seguidos en el stage local, mira el aviso y la sección en
+     Ajustes, y actualiza con un formulario a medias. Un hash en el pie no cuenta.
+   - **Listas**: cada una del inventario con 5.000 filas, y tras una importación si la hay: nodos al
+     abrir, más al bajar, final, y volver al mismo sitio. Con API, recorre todas las
+     páginas sin repetir ni perder filas, y revisa que cada `BoundedList` dé un máximo de verdad.
+6. **Informa**: qué se generó, versiones resueltas y piezas bajadas, cómo quedaron la versión
+   y cada lista del inventario (con sus números, o pendiente y por qué), decisiones abiertas y pasos
    manuales (crear el repo, Environments y secretos, `PREVIEWS_ENABLED`, primer despliegue y primer
    admin, `direnv allow`, token del updater (solo host propio), passphrase en el gestor de
    contraseñas).
@@ -84,6 +95,8 @@ Termina cuando todo lo de 5 pasa y el usuario sabe qué queda por hacer fuera de
 - `references/conventions.md`: idioma (`english:check`), `/api/version`, qué entra en `check`.
 - `references/security.md`: passkeys + invitaciones, MCP/OAuth, sesiones, login de test, cabeceras.
 - `references/e2e.md`: Playwright contra el stage local, lecciones de CI, `behaviors.md`.
+- `references/updates.md`: sección de versión, aviso y actualización sin perder nada.
+- `references/lists.md`: listas por partes, desde el servidor y local-first.
 - `references/dev-env.md`: Nix dev shell, direnv, Node de los hooks, sandbox.
 - `references/branches.md`: flujo de ramas, borrado de fusionadas, orquestación con hilos de bb.
 - `references/agents-docs.md`: `AGENTS.md`, `.docs/`, `.references/effect/LLMS.md`.

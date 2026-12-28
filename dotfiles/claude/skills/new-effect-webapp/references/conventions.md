@@ -29,8 +29,11 @@ pestañas viejas):
   `BUILD_SHA`/`BUILD_TIME` al Worker. Sin fichero: `dev` con un aviso.
 - `GET /api/version` en el Worker: lee la config en cada petición (un valor malo da `dev`, no tumba
   el Worker), `cache-control: no-store`.
-- La UI (p. ej. en Ajustes) muestra la build del dispositivo y la publicada, y ofrece recargar si
-  difieren. Un e2e lo comprueba.
+- Con UI, `/api/version` es solo la mitad: la sección «Versión» en Ajustes, el aviso y la
+  actualización son un paso propio del scaffold ([updates.md](updates.md)), y `behaviors:check` lo
+  exige (`B-app-update`).
+- El smoke check tras el deploy compara su `sha` con el del commit: un `dev` en producción dejaría a
+  todos los dispositivos sin avisos.
 - Sin UI (solo API): basta con `/api/version` y el smoke check.
 
 ## `pnpm run check` completo

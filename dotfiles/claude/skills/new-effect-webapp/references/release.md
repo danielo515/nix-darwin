@@ -40,7 +40,7 @@ GitHub release, sin versionado propio, sin updater (la versión la da `/api/vers
 
 - El job de deploy **construye** (los artefactos no se commitean: en bocado un preview falló por
   desplegar sin `pnpm run build`) y repite `scan:bundle` sobre lo construido en ese commit.
-- **Smoke check** tras desplegar: `/api/health` responde `ok`, `POST /__test/login` da 404 y `/` y
+- **Smoke check** tras desplegar: `/api/health` responde `ok`, `/api/version` da el commit desplegado, `POST /__test/login` da 404 y `/` y
   `/api/health` llevan CSP, HSTS, `nosniff` y COOP ([security.md](security.md)).
 - Telemetría de Alchemy off (`ALCHEMY_TELEMETRY_DISABLED=1`, `DO_NOT_TRACK=1`).
 - `paths-ignore` para cambios solo de docs y hooks; `concurrency` sin cancelar a medias.

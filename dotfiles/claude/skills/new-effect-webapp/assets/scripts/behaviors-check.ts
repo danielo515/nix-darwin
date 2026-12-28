@@ -3,6 +3,8 @@
 // each row lists the test files, and each of them must name the behaviour's tag (`@B-…`, at the
 // end of a test title, where Playwright reads it as a tag). A tag no row lists fails too, so a
 // typo in a tag is never a quiet gap. A test root that does not exist yet is skipped.
+// The rows of `requiredBehaviors` cannot be left out, and a behaviour whose tests are all
+// `test.fixme`, `test.skip` or `it.todo` is named as pending on every run.
 import { NodeRuntime, NodeServices } from "@effect/platform-node";
 import {
   Array,
@@ -23,6 +25,16 @@ const testRoots: ReadonlyArray<string> = [
   "apps/web/test",
   "apps/worker/test",
 ];
+
+/**
+ * What every app with a UI has from its first day, asked for or not (references/updates.md and
+ * lists.md of the skill). Only `canWait` rows may be pending, while the app has no such list yet.
+ * Take one out only if the user said so, with the reason here.
+ */
+const requiredBehaviors = [
+  { id: "B-app-update", canWait: false },
+  { id: "B-long-lists", canWait: true },
+] as const;
 
 class BehaviorsError extends Schema.TaggedError<
   BehaviorsError,
@@ -73,12 +85,31 @@ export const tagsIn = (text: string) =>
     ),
   );
 
+/** A test that does not run, up to the end of its title. */
+const waitingTest = /\b(?:test|it)\.(?:fixme|skip|todo)\(\s*(["'`])[^]*?\1/gu;
+
+/** The behaviour ids named by the tests of a file that do run. */
+export const runningTagsIn = (text: string) =>
+  tagsIn(String.replaceAll(waitingTest, "")(text));
+
 const isTestFile = String.endsWith(".test.ts");
 
 interface TaggedFile {
   readonly file: string;
   readonly tags: ReadonlyArray<string>;
+  /** Those of `tags` that a test which runs names. */
+  readonly running: ReadonlyArray<string>;
 }
+
+/** The behaviours whose tests are all waiting to be written. */
+export const pendingBehaviors = (
+  behaviors: ReadonlyArray<Behavior>,
+  tagged: ReadonlyArray<TaggedFile>,
+): ReadonlyArray<string> =>
+  Array.difference(
+    Array.map(behaviors, (behavior) => behavior.id),
+    Array.flatMap(tagged, (entry) => entry.running),
+  );
 
 /** Everything wrong between the doc's rows and the tests' tags, one line each. */
 export const findProblems = (
@@ -103,6 +134,18 @@ export const findProblems = (
     behaviors.length === 0
       ? [`no behaviour listed (rows starting with | \`B-…\` |)`]
       : [];
+
+  const pending = pendingBehaviors(behaviors, tagged);
+
+  const missing = Array.flatMap(requiredBehaviors, ({ id, canWait }) => {
+    if (!Array.contains(known, id)) {
+      return [`${id}: every app with a UI has this row`];
+    }
+
+    return !canWait && Array.contains(pending, id)
+      ? [`${id}: none of its tests runs, and this one cannot wait`]
+      : [];
+  });
 
   const twice = Array.flatMap(Array.dedupe(known), (id) =>
     Array.filter(known, (other) => other === id).length > 1
@@ -142,7 +185,7 @@ export const findProblems = (
     }),
   );
 
-  return [...empty, ...twice, ...untested, ...unknown];
+  return [...empty, ...missing, ...twice, ...untested, ...unknown];
 };
 
 const program = Effect.gen(function* () {
@@ -172,6 +215,7 @@ const program = Effect.gen(function* () {
       Effect.map(fs.readFileString(file), (text): TaggedFile => ({
         file,
         tags: tagsIn(text),
+        running: runningTagsIn(text),
       })),
     { concurrency: 8 },
   );
@@ -185,6 +229,14 @@ const program = Effect.gen(function* () {
         "\n",
       )}`,
     });
+  }
+
+  const pending = pendingBehaviors(behaviors, tagged);
+
+  if (pending.length > 0) {
+    yield* Console.log(
+      `Pending, with no test that runs: ${Array.join(pending, ", ")}.`,
+    );
   }
 
   yield* Console.log(

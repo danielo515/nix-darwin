@@ -82,9 +82,8 @@ Base de serie, siempre: el dev shell de Nix (arriba). Después, según la entrev
 cada bloque con su commit y `pnpm run check` en verde:
 
 1. **Convenciones** ([conventions.md](conventions.md)): `scripts/english-check.ts`,
-   `scripts/behaviors-check.ts` + `.docs/product/behaviors.md` (si hay e2e), scripts en
-   `package.json` y dentro de `check`; `tsconfig.infra.json` si hay scripts o `alchemy.run.ts` en la
-   raíz; `AGENTS.md` desde `assets/docs/AGENTS.md`.
+   scripts en `package.json` y dentro de `check`; `tsconfig.infra.json` si hay scripts o
+   `alchemy.run.ts` en la raíz; `AGENTS.md` desde `assets/docs/AGENTS.md`.
 2. **Worker** (Cloudflare): `SecurityHeaders.ts` + `ResponseHeaders.ts` (middleware global),
    `/api/health` y `/api/version` (`Version.ts` en `packages/domain`, `scripts/build-info.ts`).
 3. **Infra** ([infra-alchemy.md](infra-alchemy.md)): `alchemy.run.ts` por stages +
@@ -93,17 +92,26 @@ cada bloque con su commit y `pnpm run check` en verde:
    `main.test-entry.ts`, marcador, `scripts/scan-bundle.ts` (+ `esbuild`), regla de lint.
 5. **e2e** ([e2e.md](e2e.md)): `playwright.config.ts`, `e2e/` y un primer test real (p. ej.
    cabeceras + `/api/version` + un comportamiento) que pase en WebKit y Chromium.
-6. **CI/CD y ramas** ([release.md](release.md), [branches.md](branches.md)): workflows, scripts de
+6. **Versión y actualización** ([updates.md](updates.md), con UI): la sección en Ajustes, el aviso, el
+   service worker si lo hay y sus tests, terminados aquí. No se deja para después: los dispositivos
+   que instalen una versión sin esto no se enteran de las siguientes.
+7. **Listas** ([lists.md](lists.md)): con API, `Page.ts` y `Page.test.ts` en `packages/domain`; con UI,
+   la pieza que corta y trae más, en el kit; el inventario en `.docs/development/architecture.md`.
+   Las listas que ya pinte el scaffold nacen cortadas; si no hay ninguna, `test.fixme`.
+8. **Comportamientos** ([e2e.md](e2e.md), con UI): `.docs/product/behaviors.md` y
+   `scripts/behaviors-check.ts`, dentro de `check`. Exige las filas de los pasos 6 y 7.
+9. **CI/CD y ramas** ([release.md](release.md), [branches.md](branches.md)): workflows, scripts de
    ramas y secretos, `pin-actions.sh`.
-7. **Docs** ([agents-docs.md](agents-docs.md)): guías de `.docs/development/`.
+10. **Docs** ([agents-docs.md](agents-docs.md)): guías de `.docs/development/`.
 
 Sin login de test, sin e2e o sin Cloudflare, se omiten los pasos correspondientes y sus
-`__IF_…__` en los workflows.
+`__IF_…__` en los workflows. Sin e2e, los pasos 6-8 siguen, con tests de Vitest.
 
 ## 6. Commits
 
 Haz commits pequeños y con sentido, como voice-inbox: «initial commit» (stack-effect tal cual),
 «Add <targets> from stack-effect», «Install anti-slop … and slim the scaffold», «dev: Nix dev
-shell», «checks: english and behaviours», «worker: security headers and version», «infra: Alchemy
-stages», «e2e: Playwright against the local stage», «ci: PR checks, deploy and branch cleanup»,
+shell», «checks: english», «worker: security headers and version», «infra: Alchemy
+stages», «e2e: Playwright against the local stage», «web: version section and updates», «web: long
+lists in parts», «checks: behaviours», «ci: PR checks, deploy and branch cleanup»,
 «docs: agent rules and guides». Mensajes en inglés. Sin push.
