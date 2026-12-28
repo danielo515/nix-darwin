@@ -27,8 +27,8 @@ pestañas viejas):
   `apps/web/build/info.json` (fuera de `dist`, no se sirve, no se commitea) con `GITHUB_SHA` en CI
   o `git rev-parse --short HEAD`. Va **antes** de construir y fuera de la caché de tareas de `vp`, que
   repetiría el sello de otro commit: `"build": "node scripts/write-build-info.ts && pnpm --recursive run build"`.
-- `apps/web/vite.config.ts` solo lo lee y lo compila en el bundle (`define: { __BUILD_INFO__ }`), y en
-  `sw.js` si lo hay; la ruta admite una variable de entorno (`BUILD_INFO_FILE`) para que los e2e
+- `apps/web/vite.config.ts` solo lo lee y lo compila en el bundle (`BUILD_INFO_JSON`, con
+  `assets/web/serviceWorker.ts` y `assets/web/updates/deviceBuild.ts`), y en `sw.js` si lo hay; la ruta admite una variable de entorno (`BUILD_INFO_FILE`) para que los e2e
   construyan dos versiones. `alchemy.run.ts` lee el mismo fichero y pasa `BUILD_SHA`/`BUILD_TIME` al
   Worker. Sin fichero: `dev` con un aviso.
 - `GET /api/version` en el Worker: lee la config en cada petición (un valor malo da `dev`, no tumba

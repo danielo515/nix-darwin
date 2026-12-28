@@ -11,7 +11,7 @@ Por defecto en toda web-app con UI. Implementación de referencia (solo lectura)
 - Scripts: `"e2e": "pnpm run build && playwright test"` y, si hay capturas de referencia,
   `"e2e:visual:update": "pnpm run build && playwright test e2e/visual.test.ts --update-snapshots=changed"`.
 - Plantillas en `assets/e2e/`: `playwright.config.ts`, `local-stage.ts` (lanza `alchemy dev --stage local`),
-  `workers.ts`, `csp.ts`. `.gitignore`: `playwright-report`, `test-results`.
+  `workers.ts`, `csp.ts`, y `deploys.ts` con `app-update.test.ts` ([updates.md](updates.md)). `.gitignore`: `playwright-report`, `test-results`.
 - Proyectos: `webkit-iphone` (iPhone 15; WebKit hace de Safari iOS), `chromium-mobile` (Pixel 7) y,
   si hay layout de escritorio, `chromium-desktop`. Ajusta al dispositivo principal de la entrevista.
 - CI: el bloque `__IF_E2E__` de `assets/workflows/ci.yml` (caché de navegadores por versión,

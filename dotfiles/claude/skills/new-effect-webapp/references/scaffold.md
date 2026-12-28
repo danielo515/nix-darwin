@@ -93,11 +93,13 @@ cada bloque con su commit y `pnpm run check` en verde:
    `main.test-entry.ts`, marcador, `scripts/scan-bundle.ts` (+ `esbuild`), regla de lint.
 5. **e2e** ([e2e.md](e2e.md)): `playwright.config.ts`, `e2e/` y un primer test real (p. ej.
    cabeceras + `/api/version` + un comportamiento) que pase en WebKit y Chromium.
-6. **Versión y actualización** ([updates.md](updates.md), con UI): la sección en Ajustes, el aviso, el
-   service worker si lo hay y sus tests, terminados aquí. No se deja para después: los dispositivos
-   que instalen una versión sin esto no se enteran de las siguientes.
+6. **Versión y actualización** ([updates.md](updates.md), con UI): sus plantillas, la sección en Ajustes,
+   el aviso, el service worker si lo hay, su montaje en la entrada y sus tests, terminados aquí. No se
+   deja para después: los dispositivos que instalen una versión sin esto no se enteran de las
+   siguientes.
 7. **Listas** ([lists.md](lists.md)): con API, `Page.ts` y `Page.test.ts` en `packages/domain`; con UI,
-   la pieza que corta y trae más, en el kit; el inventario en `.docs/development/architecture.md`.
+   la pieza que corta y trae más (`ListWindow.ts`, `keepPlace.ts`) y el botón de volver arriba, uno para
+   toda la app, en el kit; el inventario en `.docs/development/architecture.md`.
    Las listas que ya pinte el scaffold nacen cortadas; si no hay ninguna, `test.fixme`, y se cierra
    con la primera.
 8. **Comportamientos** ([e2e.md](e2e.md), con UI): `.docs/product/behaviors.md` y

@@ -23,7 +23,8 @@ stack-effect (`workspace-agents-md`) genera la base; es la misma que voice-inbox
 - Guías propias en `.docs/development/`, enlazadas en Guides, desde el primer día (en bocado se
   escribieron pronto y ahorraron preguntas a cada hilo nuevo):
   - `dev-environment.md` (Nix/direnv, hooks), `architecture.md` (piezas y flujo de datos, un
-    diagrama mermaid, y el inventario de listas de [lists.md](lists.md)), `testing.md` (capas, reglas, e2e, barreras del login de test),
+    diagrama mermaid, y el inventario de listas de [lists.md](lists.md)), `testing.md` (capas, reglas, e2e, barreras del login de test,
+    y con UI los pasos a mano en un iPhone de [updates.md](updates.md)),
     `deploying.md` (stages, workflows, primer despliegue manual, previews, rollback),
     `secrets.md` (cada secreto y variable: dónde vive, cómo rotarlo, qué pasa si se pierde),
     `database.md` si hay persistencia.

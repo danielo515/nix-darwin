@@ -74,15 +74,18 @@ El objetivo es que el proyecto nazca con lo que en bocado costó muchas iteracio
    sellada, `sh infra/check-state-secrets.sh`.
    Y con la app abierta, porque es lo que más se olvida:
    - **Versión** (con UI): publica dos builds seguidos en el stage local, mira el aviso y la sección en
-     Ajustes, y actualiza con un formulario a medias. Un hash en el pie no cuenta.
+     Ajustes, y actualiza con un formulario a medias. Un hash en el pie no cuenta. Si es local-first,
+     actualiza también con algo guardado sin enviar y mira que llega: ningún `check` exige ese test.
    - **Listas**: cada una del inventario con 5.000 filas, y tras una importación si la hay: nodos al
-     abrir, más al bajar, final, y volver al mismo sitio. Con API, recorre todas las
-     páginas sin repetir ni perder filas, y revisa que cada `BoundedList` dé un máximo de verdad.
+     abrir, más al bajar, final, volver arriba, y volver al mismo sitio también con el aviso de versión.
+     Con API, recorre todas las páginas sin repetir ni perder filas, y revisa que cada `BoundedList` dé
+     un máximo de verdad.
 6. **Informa**: qué se generó, versiones resueltas y piezas bajadas, cómo quedaron la versión
    y cada lista del inventario (con sus números, o pendiente y por qué), decisiones abiertas y pasos
    manuales (crear el repo, Environments y secretos, `PREVIEWS_ENABLED`, primer despliegue y primer
    admin, `direnv allow`, token del updater (solo host propio), passphrase en el gestor de
-   contraseñas).
+   contraseñas). Y lo que nadie ha verificado, sobre todo actualizar una app instalada en un
+   iPhone de verdad: «Sin verificar» en [updates.md](references/updates.md) y [lists.md](references/lists.md).
 
 Termina cuando todo lo de 5 pasa y el usuario sabe qué queda por hacer fuera del repo.
 
@@ -107,6 +110,6 @@ Termina cuando todo lo de 5 pasa y el usuario sabe qué queda por hacer fuera de
 - `scripts/`: `resolve-versions.sh` (últimas versiones), `pin-actions.sh` (SHA del último tag),
   `pnpm-release-hashes.sh` (hashes del pnpm para `flake.nix`).
 - `assets/`: plantillas genéricas (`oxlint.config.ts`, `githooks/`, `nix/`, `docs/`, `scripts/`,
-  `worker/`, `domain/`, `e2e/`, `server-slim/`, `infra/`, `workflows/`, `updater/`). Copia solo lo
+  `worker/`, `web/`, `domain/`, `e2e/`, `server-slim/`, `infra/`, `workflows/`, `updater/`). Copia solo lo
   que aplica y sustituye cada `__PLACEHOLDER__` (al final, `grep -n '__[A-Z][A-Z0-9_]*__'` sobre
   los ficheros copiados debe salir vacío).
