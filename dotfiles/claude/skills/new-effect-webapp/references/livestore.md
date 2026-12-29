@@ -49,11 +49,15 @@ con `overrides` que alinean todos los `effect`/`@effect/*` a la misma versión.
 - **El estado puede ir por delante del registro** (livestorejs/livestore#1766, en 0.5.1): el worker confirma
   antes las tablas que el registro de eventos. Si la página muere en medio, la app enseña un cambio que
   nunca se envía. Mira si tu versión lo arregla; si no, un parche con su test que corte ahí.
-- **Primera apertura cortada** (probable en 0.5.1: hay una traza que encaja, sin reproducción): si la
-  página se cierra mientras se crean los ficheros del store, puede no volver a abrir en ese
-  dispositivo. Pruébalo, también con una recarga para actualizar.
-- **Abrir sin red**: las preguntas de arranque (`/api/me`) llevan tiempo límite y caen en lo guardado.
-  Una que no recibe ni respuesta ni error deja la app esperando para siempre.
+- **Primera apertura cortada** (confirmado en 0.5.1): `@livestore/sqlite-wasm` crea 20 ficheros la primera
+  vez, y solo si no hay ninguno. Si la página se cierra con uno o dos, el store no vuelve a abrir en ese
+  dispositivo; con tres, abre pero no guarda ni envía. Mira si tu versión completa los que falten al
+  abrir; si no, un parche pequeño que solo añada, y un e2e que corte ahí.
+- **Un store que no abre se dice**: tras unos fallos o 20 s, que no se ha borrado nada y qué hacer, no
+  «Conectando…» para siempre.
+- **Abrir sin red**: una petición puede no recibir ni respuesta ni error. Las de arranque (`/api/me`) llevan
+  tiempo límite: con alguien guardado en el dispositivo se sigue a los 2 s; sin nadie, «Sin conexión» a los
+  10 s. No se cortan: si la respuesta llega tarde, cuenta, y un 401 cierra la sesión igual.
 - **Aislamiento del sync**: el Worker autentica la cookie y el `Origin`, decodifica `/api/sync`
   con `Schema` (path exacto, `storeId` derivado del usuario, nada más) y construye una petición
   nueva para el DO desde la sesión; nunca reenvía la del cliente. El DO valida cada push/pull

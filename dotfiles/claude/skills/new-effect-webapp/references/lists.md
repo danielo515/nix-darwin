@@ -45,8 +45,7 @@ endpoint responde una lista entera sin decir por qué está acotada (`BoundedLis
 
 ### Local-first
 
-Plantillas: `assets/domain/ListWindow.ts` con su test (qué parte se pinta) y
-`assets/web/kit/keepPlace.ts` con el suyo (que nada mueva lo que se lee).
+Plantilla: `assets/domain/ListWindow.ts` con su test (qué parte se pinta). Las del kit, [abajo](#piezas).
 
 - **Mide antes** con miles de filas y la CPU frenada 4-6 veces. En una app real con 5.000 filas pintar
   era casi todo: abrir pasó de 19 s a 2,4 s, y una fila nueva, de 26 s a 1,1 s. La consulta (`LIMIT`) se
@@ -60,6 +59,33 @@ Plantillas: `assets/domain/ListWindow.ts` con su test (qué parte se pinta) y
 - La lista no va en `history.state` (con 5.000 filas eran 14 MB en cada navegación) ni en comparaciones
   profundas; los formateadores de `Intl` se crean una vez, no por fila.
 
+## Piezas
+
+De `assets/web/kit/` a `apps/web/src/kit/`, y sus tests de `assets/web/test/` a `apps/web/test/`. Con los
+datos en el servidor valen igual: `sought` vuelve a la primera página.
+
+| Fichero | Qué es | Dónde se monta |
+| --- | --- | --- |
+| `keepPlace.ts` | Guarda el sitio de quien lee la lista y lo devuelve al volver de un detalle | El `main` de la página con la lista |
+| `BackToTop.ts`, `backToTop.css`, `pageTop.ts` | El botón de volver arriba, y cómo se sube | El armazón de la app, una vez |
+| `keepStill.ts` | Lo que entra encima no mueve lo que se está usando | El `main` de páginas con formularios o botones bajo algo que llega tarde |
+| `comesUnnoticed.ts` | Un aviso que sale o se va encima no mueve a quien lee más abajo | El propio aviso |
+
+`KeepPlace` y `KeepsStill` **nunca en la misma página**: corregirían dos veces. Son para `effect/ui`; con React,
+la parte de DOM vale igual dentro de un hook. Así se conecta la lista:
+
+```ts
+h.main.onMount(KeepPlace().pipe(Mount.map((news) => messages[news]))) // y `overflow-anchor: none`
+// passed → held(places, window) · ahead → released(places, window) · sought → latestEntries
+h.section.attrs({
+  "data-place-list": Predicate.isTagged(window, "Jumped") ? "holds" : "pushes",
+  "data-place-jump": `${jumps}`, // suma uno en cada salto
+})
+h.li.attrs({ tabindex: "-1", "data-place-row": entry.id })
+```
+
+`sought` es quien pide volver arriba. Sin él, tras un salto se llegaría al principio de la parte antigua.
+
 ## Cómo se comporta
 
 - **Llega más sola** antes del final (`IntersectionObserver` con un margen de pantalla y media), con el
@@ -70,18 +96,31 @@ Plantillas: `assets/domain/ListWindow.ts` con su test (qué parte se pinta) y
 - **El final se dice** («No hay más. Desde marzo de 2021»). Cargando, error con «Reintentar» (se
   conserva lo ya cargado, sin reintentos en bucle) y sin conexión tienen su texto. Un tope fijo («las
   últimas 60») no es paginar: lo anterior no se puede ver, y hay que decirlo.
-- **Volver arriba es fácil**: un botón flotante, **uno para toda la app** y no uno por lista. Sale
-  cuando se ha bajado un par de pantallas y se va al llegar arriba. No tapa el botón principal, la barra de
-  pestañas ni un aviso; 44 px, área segura y nombre accesible («Volver arriba»). Lleva al principio de
-  verdad: tras un salto hay que poner `latestEntries` a mano (`released` solo suelta `Held`) y comprobar
-  que `keepPlace`, que corrige el scroll cuando cambian las filas, no lo deshace. Sin animación larga
-  (ninguna con `prefers-reduced-motion`), y el foco va al principio, no se queda en un botón que ya no está.
+- **Volver arriba es fácil**: un botón flotante, **uno para toda la app** y no uno por lista.
+  - Sale al bajar dos pantallas y se va al volver a la primera, así no parpadea en una raya. Lo dice el
+    navegador al cruzar dos marcas: nada corre en cada scroll.
+  - Abajo a la izquierda, sobre las pestañas: ahí las filas no tienen importes. 44 px, área segura y
+    nombre accesible. Si flota algo más (un «Deshacer»), se sube (`--to-top-lift`).
+  - No está con el teclado abierto ni mientras se enseña un aviso: quien lo trae a la vista pone
+    `data-showing-answer` en `<html>` hasta que la persona toca o mueve la página.
+  - Lleva al principio de verdad, con lo más nuevo, también tras un salto. Hasta cuatro pantallas se
+    desliza; más, o con `prefers-reduced-motion`, al momento. El foco va al `h1` de la página.
+  - **Tocar la pestaña de la página en la que ya se está hace lo mismo** (`GoToTop`). Desde una página de
+    dentro, la pestaña sigue yendo a la suya.
 - **Volver de un detalle deja la lista donde estaba**: mismas filas y misma posición, también con el
   gesto de atrás de Safari y tras editar o borrar esa fila.
 - **Lo que llega de fuera no mueve lo que se lee.** Con `keepPlace.ts` la página corrige el scroll
   ella misma y apaga el anclaje del navegador (`overflow-anchor: none`), que no todos tienen. Solo mira su
-  lista: **lo que aparezca encima** (un aviso, un banner) lleva `assets/web/kit/comesUnnoticed.ts`. Cada
-  pieza pasaba sus tests por separado y, juntas, el aviso de versión nueva movía la lista 84 px.
+  lista: **lo que aparezca encima** (un aviso, un banner) lleva `comesUnnoticed.ts`. Cada pieza pasaba
+  sus tests por separado y, juntas, el aviso de versión nueva movía la lista 84 px. Si cambias algo de ahí:
+  - Lo que llega tarde, un segundo después de volver de un detalle, también cuenta.
+  - Safari hace scroll por píxeles enteros: lo que falta de una corrección se suma a la siguiente, o muchos
+    cambios pequeños acaban moviendo la lista.
+  - **Nunca leas todas las filas en cada scroll.** Con 5.000 y la CPU frenada 5 veces, un fotograma pasó
+    de 14 a 30 ms; con 400 filas no se nota.
+- **Ni mueve lo que se usa.** Si algo entra encima de un formulario, el botón se va de debajo del dedo y
+  el toque se pierde. `keepStill.ts` hace el scroll en el mismo turno, también arriba del todo y con el
+  dedo puesto. Si nadie usa la página, lo nuevo entra como siempre.
 - **Los totales lo cuentan todo**: saldos, sumas, «312 movimientos» y exportaciones salen de su propia
   consulta, nunca de las filas pintadas.
 - **Saltar** a un año o mes cuando la lista es muy larga (más de dos páginas y de un grupo). Una lista
@@ -93,14 +132,20 @@ Plantillas: `assets/domain/ListWindow.ts` con su test (qué parte se pinta) y
 
 - **Unitarias** del corte: 0 filas, 1, página justa, página más una, fechas empatadas y una fila
   nueva entre dos páginas (ni repetidas ni perdidas).
-- **e2e con miles de filas** (5.000) en los dos motores: nodos al abrir acotados, más al bajar, el
-  botón con teclado (con el `IntersectionObserver` anulado), el final, el salto, volver arriba, volver al
-  mismo sitio, una fila que llega y el total completo. Los casos que fallaron: un salto a menos de una
-  página de lo más nuevo, y una fila que llega con la primera a medio salir.
+- **e2e con miles de filas** (5.000) en los dos motores. `assets/e2e/long-lists.test.ts` trae lo común:
+  cortada al abrir, más al bajar, el botón con teclado, volver al mismo sitio, lo que entra tarde o poco a
+  poco, y volver arriba. Añade tú el final, el salto (y volver arriba desde él), una fila que llega de
+  otro dispositivo (también mientras se sube), sin conexión y el total completo. Los casos que
+  fallaron: un salto a menos de una página de lo más nuevo, y una fila que llega con la primera a medio
+  salir.
 - **La importación también**: importa un fichero de miles de filas por el camino real, mira la
   pantalla de revisión y abre después la lista. Es por donde llegan los datos de golpe.
 - **Con el aviso de versión nueva a la vista** ([updates.md](updates.md)): ni al salir ni al irse mueve
   la fila que se lee.
+- **Formularios bajo algo que llega tarde**: con el dedo puesto en el botón (`mouse.down`), entra lo de
+  encima, se levanta el dedo y cuenta como un toque.
+- **Mide el scroll a mano con las 5.000 filas ya pintadas** y la CPU frenada, antes y después de tocar estas
+  piezas: ningún test con pocas filas avisa.
 - Mide con selectores CSS: los de rol de Playwright recorren todos los nodos y falsean el tiempo.
 
 Si la app aún no tiene ninguna lista que pueda crecer, la fila `B-long-lists` se queda con un
@@ -110,14 +155,16 @@ lista que pueda crecer escribe el test y borra esa línea de `mayWait`**: desde 
 
 ## Sin verificar
 
-Dilo en el informe hasta que alguien lo pruebe:
+**Nada de esto se ha probado en un iPhone de verdad**, solo en WebKit y Chromium de Playwright. Dilo en el
+informe y deja los pasos en `.docs/development/testing.md`: en una lista de cientos de filas, un impulso
+largo con el dedo; entrar en una fila y volver con el gesto de atrás; volver arriba con el botón y con la
+pestaña; y escribir en un formulario mientras entra algo encima. Tampoco están comprobados VoiceOver ni
+una importación en marcha mientras se lee.
 
-- **Volver arriba** es una regla sin plantilla ni código probado detrás: escríbelo y pruébalo tú.
-- `ListWindow.ts`, `keepPlace.ts` y `comesUnnoticed.ts` salen de una app donde pasan sus e2e; aquí, ya
-  separados, solo tienen tipos, lint y, menos el último, tests unitarios. Tus e2e son su primera prueba
-  en un navegador.
-- La inercia y el gesto de atrás en un iPhone de verdad, VoiceOver, y una importación en marcha
-  mientras se lee.
+Límites conocidos de las plantillas:
 
-Límites conocidos de las plantillas: recargar la página pierde el sitio, y si llegan más de
-50 filas con la primera a medio salir, lo que se lee cambia.
+- Recargar la página pierde el sitio.
+- Si llegan más de 50 filas con la primera a medio salir, lo que se lee cambia.
+- `KeepsStill` solo ve lo que hay dentro de donde se monta. Un aviso que sale **encima del `main`**, como el de
+  versión nueva, mueve lo que se usa cuando la página está arriba del todo (58 px en la prueba): el toque
+  puede perderse. Si te importa, resuélvelo y pruébalo con el dedo puesto.

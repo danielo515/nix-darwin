@@ -1,0 +1,77 @@
+/* Template (apps/web/src/kit/backToTop.css): references/lists.md. The colours and the tab bar's
+   height are the app's own variables. */
+
+/* `keepStill.ts` keeps the place by itself. */
+:root[data-keeps-still] {
+  overflow-anchor: none;
+}
+
+/* Over the whole page (its parent is `position: relative` and as tall as the page), only to hold
+   its marks: a short page is not made longer by them. */
+.to-top {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.to-top__mark {
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 100vh;
+}
+
+/* On the side where rows have no figures, above the tabs. What else floats down there (an «undo»
+   bar) lifts it with `--to-top-lift`. */
+.to-top__button {
+  position: fixed;
+  z-index: 10;
+  bottom: calc(
+    env(safe-area-inset-bottom, 0px) + var(--tab-bar-height, 0px) +
+      var(--to-top-lift, 0px) + 12px
+  );
+  left: calc(env(safe-area-inset-left, 0px) + 16px);
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--color-line, currentColor);
+  border-radius: 50%;
+  background: var(--color-surface, Canvas);
+  color: var(--color-accent, CanvasText);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 120ms ease-out,
+    visibility 0s linear 120ms;
+}
+
+.to-top__button--shown {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+  pointer-events: auto;
+}
+
+/* Not with the keyboard open, nor over what the person is being told: whoever brings an alert into
+   sight puts `data-showing-answer` on the page until they tap or move it. */
+:root:has(
+    :is(input, textarea):focus:not(
+        [type="checkbox"],
+        [type="radio"],
+        [type="file"]
+      )
+  )
+  .to-top__button,
+:root[data-showing-answer] .to-top__button {
+  opacity: 0;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .to-top__button {
+    transition: none;
+  }
+}

@@ -24,7 +24,7 @@ stack-effect (`workspace-agents-md`) genera la base; es la misma que voice-inbox
   escribieron pronto y ahorraron preguntas a cada hilo nuevo):
   - `dev-environment.md` (Nix/direnv, hooks), `architecture.md` (piezas y flujo de datos, un
     diagrama mermaid, y el inventario de listas de [lists.md](lists.md)), `testing.md` (capas, reglas, e2e, barreras del login de test,
-    y con UI los pasos a mano en un iPhone de [updates.md](updates.md)),
+    y con UI los pasos a mano en un iPhone de [updates.md](updates.md) y [lists.md](lists.md)),
     `deploying.md` (stages, workflows, primer despliegue manual, previews, rollback),
     `secrets.md` (cada secreto y variable: dónde vive, cómo rotarlo, qué pasa si se pierde),
     `database.md` si hay persistencia.

@@ -98,8 +98,9 @@ cada bloque con su commit y `pnpm run check` en verde:
    deja para después: los dispositivos que instalen una versión sin esto no se enteran de las
    siguientes.
 7. **Listas** ([lists.md](lists.md)): con API, `Page.ts` y `Page.test.ts` en `packages/domain`; con UI,
-   la pieza que corta y trae más (`ListWindow.ts`, `keepPlace.ts`) y el botón de volver arriba, uno para
-   toda la app, en el kit; el inventario en `.docs/development/architecture.md`.
+   `ListWindow.ts` y las piezas del kit, con el botón de volver arriba en el armazón (y en la pestaña
+   actual) aunque aún no haya listas largas: vale para cualquier página larga; el inventario en
+   `.docs/development/architecture.md`.
    Las listas que ya pinte el scaffold nacen cortadas; si no hay ninguna, `test.fixme`, y se cierra
    con la primera.
 8. **Comportamientos** ([e2e.md](e2e.md), con UI): `.docs/product/behaviors.md` y

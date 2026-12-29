@@ -11,9 +11,13 @@
  */
 import { Array as Arr, Deferred, Effect, Option, Queue, Stream } from "effect";
 import { Mount } from "effect/ui";
+import { hearToTop, ownMoves } from "./pageTop";
 
 /** Where the list's first row is: in sight or still to come, or above what the reader sees. */
 export type ListStart = "ahead" | "passed";
+
+/** What the page hears of the list: where it starts, or that the person goes for its start. */
+export type PlaceNews = ListStart | "sought";
 
 /** Whether rows that come in at the list's start push the others down, while it is in sight. */
 export type StartHold = "pushes" | "holds";
@@ -32,7 +36,13 @@ interface Place {
   /** What the list asked for then: the change that ends it is still to be held. */
   readonly hold: StartHold;
   readonly rows: ReadonlyArray<PlacedRow>;
+  /** Those rows on the page, one for one. */
+  readonly elements: ReadonlyArray<HTMLElement>;
 }
+
+/** Whether what comes in above the rows, in the list too, must not move them. */
+const isKept = ({ isEdgePassed, hold }: Place) =>
+  isEdgePassed || hold === "holds";
 
 /** How many rows are remembered from the first one in sight: some may be gone, or moved. */
 const remembered = 12;
@@ -40,13 +50,34 @@ const remembered = 12;
 /** Less than this (px) is rounding. */
 const noise = 0.5;
 
+/** Less than this (px) is how the browser adds up fractions. */
+const unmoved = 0.05;
+
 /** How long after the list comes back its place wins over other scrolls, in ms. */
 const settleTime = 600;
 
-/** What a person does to scroll by themselves: from then on, the place is theirs. */
-const ownMoves = ["touchstart", "wheel", "pointerdown", "keydown"] as const;
+/** Of a scroll that fell short: less than a pixel is rounding, more is the page's end. */
+export const remainderOf = (left: number) => (Math.abs(left) < 1 ? left : 0);
 
 const rowId = (row: HTMLElement) => row.dataset["placeRow"] ?? "";
+
+const rowsOf = (list: HTMLElement) =>
+  Arr.fromIterable(list.querySelectorAll<HTMLElement>("[data-place-row]"));
+
+/**
+ * The remembered rows that are still in the list. It goes through the whole list only when one
+ * of them has gone or is drawn anew: every scroll asks, and the list may have thousands.
+ */
+const stillThere = (list: HTMLElement, { rows, elements }: Place) => {
+  const known = Arr.map(rows, ({ id }) => id);
+
+  return Arr.every(
+    elements,
+    (row, at) => list.contains(row) && rowId(row) === known[at],
+  )
+    ? elements
+    : Arr.filter(rowsOf(list), (row) => known.includes(rowId(row)));
+};
 
 /** The first row that ends below the top of the screen: the rows go down the page in order. */
 const firstInSight = (rows: ReadonlyArray<HTMLElement>): number => {
@@ -104,8 +135,22 @@ interface Keeping {
   list: "here" | "away";
   /** Until when (`performance.now()`) a list that came back goes where `place` says. */
   settlesAt: number;
+  /** How much of what has moved since `place` the page already made up for, when it came back. */
+  madeUp: number;
+  /**
+   * What the last correction could not scroll: Safari scrolls by whole pixels. The next one adds
+   * it, or many small ones would end up moving the list.
+   */
+  owed: number;
+  /**
+   * Where the page was when the list left it: the Router scrolls there again, and on a busy phone
+   * after the page has settled. None once anybody has scrolled elsewhere.
+   */
+  restores: Option.Option<number>;
   jump: Option.Option<string>;
   reported: ListStart;
+  /** The page is on its way to its top (`pageTop.ts`): no place is kept until it is there. */
+  isClimbing: boolean;
 }
 
 interface PlaceKeeper {
@@ -114,25 +159,68 @@ interface PlaceKeeper {
   readonly stop: () => void;
 }
 
-/** Follows `page` until stopped. `report` hears of the list's start, `seen` of its first look. */
+/** What may move the list, or the person along it. */
+interface Watcher {
+  readonly onChange: () => void;
+  readonly onScroll: () => void;
+  readonly onOwnMove: () => void;
+  readonly onToTop: () => void;
+}
+
+/** Tells `watcher` of everything that happens to `page` until the function it gives is called. */
+const watch = (page: HTMLElement, watcher: Watcher) => {
+  const changes = new MutationObserver(watcher.onChange);
+  // What only grows or shrinks (a notice, a picture) says so after the layout, before the paint.
+  const sizes = new ResizeObserver(watcher.onChange);
+  const listening = new AbortController();
+  const { signal } = listening;
+
+  changes.observe(page, {
+    childList: true,
+    subtree: true,
+    attributeFilter: ["data-place-jump", "data-place-list"],
+  });
+  sizes.observe(page);
+  window.addEventListener("scroll", watcher.onScroll, {
+    passive: true,
+    signal,
+  });
+  Arr.forEach(ownMoves, (move) =>
+    window.addEventListener(move, watcher.onOwnMove, {
+      passive: true,
+      capture: true,
+      signal,
+    }),
+  );
+  hearToTop(watcher.onToTop, signal);
+
+  return () => {
+    changes.disconnect();
+    sizes.disconnect();
+    listening.abort();
+  };
+};
+
+/** Follows `page` until stopped. `report` hears the news of the list, `seen` of its first look. */
 const keepPlace = (
   page: HTMLElement,
-  report: (start: ListStart) => void,
+  report: (news: PlaceNews) => void,
   seen: () => void,
 ): PlaceKeeper => {
   const state: Keeping = {
     place: Option.none(),
     list: "here",
     settlesAt: 0,
+    madeUp: 0,
+    owed: 0,
+    restores: Option.none(),
     jump: Option.none(),
     reported: "ahead",
+    isClimbing: false,
   };
 
   const listOf = () =>
     Option.fromNullishOr(page.querySelector<HTMLElement>("[data-place-list]"));
-
-  const rowsOf = (list: HTMLElement) =>
-    Arr.fromIterable(list.querySelectorAll<HTMLElement>("[data-place-row]"));
 
   const placed = (rows: ReadonlyArray<HTMLElement>) => {
     const origin = page.getBoundingClientRect().top;
@@ -160,24 +248,37 @@ const keepPlace = (
   const isSameJump = (list: HTMLElement) =>
     Option.getOrUndefined(state.jump) === list.dataset["placeJump"];
 
+  /** Only a scroll of the person's ends it: ours is told of later, from the same place. */
+  const endDebt = () => {
+    if (
+      !Option.exists(state.place, ({ scroll }) => scroll === window.scrollY)
+    ) {
+      state.owed = 0;
+    }
+  };
+
   const look = (list: HTMLElement) => {
     const rows = rowsOf(list);
     const first = firstInSight(rows);
     const start = startOf(list);
     const hold = holdOf(list);
     const isFirstLook = Option.isNone(state.place);
+    const elements = rows.slice(first, first + remembered);
 
     const isHoldNew = Option.exists(
       state.place,
       (place) => place.hold !== hold,
     );
 
+    endDebt();
     state.jump = jumpOf(list);
+    state.madeUp = 0;
     state.place = Option.some({
       scroll: window.scrollY,
       isEdgePassed: list.getBoundingClientRect().top < 0,
       hold,
-      rows: placed(rows.slice(first, first + remembered)),
+      rows: placed(elements),
+      elements,
     });
 
     if (isFirstLook) {
@@ -192,14 +293,8 @@ const keepPlace = (
   };
 
   /** How far what was in sight has moved since the last look. */
-  const shiftSince = (list: HTMLElement, place: Place) => {
-    const known = Arr.map(place.rows, ({ id }) => id);
-
-    return shiftOf(
-      place.rows,
-      placed(Arr.filter(rowsOf(list), (row) => known.includes(rowId(row)))),
-    );
-  };
+  const shiftSince = (list: HTMLElement, place: Place) =>
+    shiftOf(place.rows, placed(stillThere(list, place)));
 
   const goTo = (top: number) => {
     if (Math.abs(window.scrollY - top) > noise) {
@@ -208,24 +303,56 @@ const keepPlace = (
   };
 
   /** Puts the list where it was when it left the page. */
-  const bringBack = (list: HTMLElement, place: Place) =>
-    goTo(place.scroll + (place.isEdgePassed ? shiftSince(list, place) : 0));
+  const bringBack = (list: HTMLElement, place: Place) => {
+    state.madeUp = isKept(place) ? shiftSince(list, place) : 0;
+    goTo(place.scroll + state.madeUp);
+  };
 
   const isSettling = () => performance.now() < state.settlesAt;
 
   /** The person scrolls: from here on, the place is where they are. */
   const letGo = () => {
-    if (isSettling()) {
+    state.restores = Option.none();
+
+    if (isSettling() || state.isClimbing) {
       state.settlesAt = 0;
+      state.isClimbing = false;
       Option.map(listOf(), look);
     }
   };
 
+  /** On the way to the top: it is over there, with a list that starts at its start. */
+  const climb = (list: HTMLElement) => {
+    if (window.scrollY <= noise && holdOf(list) === "pushes") {
+      state.isClimbing = false;
+      look(list);
+    }
+  };
+
+  /** The page goes to its top, wherever its list is: the place that was kept is no more. */
+  const onToTop = () =>
+    Option.map(listOf(), (list) => {
+      state.settlesAt = 0;
+      state.restores = Option.none();
+      state.isClimbing = true;
+      // The list goes back to its start: someone who stops on the way is past it again.
+      state.reported = "ahead";
+      report("sought");
+      climb(list);
+    });
+
   /** The list is on the page, and something on it may have changed since `place`. */
   const correct = (list: HTMLElement, place: Place) => {
+    if (state.isClimbing) {
+      climb(list);
+
+      return;
+    }
+
     if (state.list === "away") {
       state.list = "here";
       state.settlesAt = performance.now() + settleTime;
+      state.restores = Option.some(place.scroll);
     }
 
     if (isSettling()) {
@@ -236,17 +363,64 @@ const keepPlace = (
 
     if (!isSameJump(list)) {
       list.scrollIntoView({ block: "start", behavior: "instant" });
-    } else if (place.isEdgePassed || place.hold === "holds") {
-      goTo(window.scrollY + shiftSince(list, place));
+    } else if (isKept(place)) {
+      const top =
+        window.scrollY + shiftSince(list, place) - state.madeUp + state.owed;
+
+      goTo(top);
+      look(list);
+      state.owed = remainderOf(top - window.scrollY);
+
+      return;
     }
 
     look(list);
+  };
+
+  /**
+   * The page has scrolled. What changed above meanwhile, and nobody has told of yet, is made up
+   * for first: a look would take it for how things were.
+   */
+  const lookAfresh = (list: HTMLElement) =>
+    state.place.pipe(
+      Option.filter(
+        (place) =>
+          state.list === "here" &&
+          Math.abs(shiftSince(list, place) - state.madeUp) > unmoved,
+      ),
+      Option.match({
+        onNone: () => look(list),
+        onSome: (place) => {
+          endDebt();
+          correct(list, place);
+        },
+      }),
+    );
+
+  /** Whether the page is where the Router puts it back, and nobody has scrolled since. */
+  const isPutBack = () => {
+    const isIt = Option.exists(
+      state.restores,
+      (scroll) => Math.abs(window.scrollY - scroll) <= noise,
+    );
+
+    const isOurs = Option.exists(
+      state.place,
+      ({ scroll }) => Math.abs(window.scrollY - scroll - state.madeUp) < 1,
+    );
+
+    if (!isIt && !isOurs) {
+      state.restores = Option.none();
+    }
+
+    return isIt;
   };
 
   const onChange = () =>
     Option.match(listOf(), {
       onNone: () => {
         state.list = "away";
+        state.isClimbing = false;
       },
       onSome: (list) =>
         Option.match(state.place, {
@@ -259,56 +433,41 @@ const keepPlace = (
     });
 
   const onScroll = () =>
-    Option.map(listOf(), (list) =>
+    Option.map(listOf(), (list) => {
+      if (state.isClimbing) {
+        climb(list);
+
+        return;
+      }
+
       // The Router puts back the position it saved, from before what changed meanwhile.
       state.place.pipe(
-        Option.filter(isSettling),
+        Option.filter(() => isSettling() || isPutBack()),
         Option.match({
-          onNone: () => look(list),
+          onNone: () => lookAfresh(list),
           onSome: (place) => bringBack(list, place),
         }),
-      ),
-    );
+      );
+    });
 
-  const changes = new MutationObserver(onChange);
-  // What only grows or shrinks (a notice, a picture) says so after the layout, before the paint.
-  const sizes = new ResizeObserver(onChange);
+  const stop = watch(page, { onChange, onScroll, onOwnMove: letGo, onToTop });
 
-  changes.observe(page, {
-    childList: true,
-    subtree: true,
-    attributeFilter: ["data-place-jump", "data-place-list"],
-  });
-  sizes.observe(page);
-  window.addEventListener("scroll", onScroll, { passive: true });
-  Arr.forEach(ownMoves, (move) =>
-    window.addEventListener(move, letGo, { passive: true, capture: true }),
-  );
   onChange();
 
-  return {
-    start: () => Option.map(listOf(), startOf),
-    stop: () => {
-      changes.disconnect();
-      sizes.disconnect();
-      window.removeEventListener("scroll", onScroll);
-      Arr.forEach(ownMoves, (move) =>
-        window.removeEventListener(move, letGo, { capture: true }),
-      );
-    },
-  };
+  return { start: () => Option.map(listOf(), startOf), stop };
 };
 
 /**
  * Mount it on the page (its `main`). It emits whenever the list's start is passed or seen again,
- * whenever the list holds its start or stops doing so, and once where it is after the page has
- * settled: a page that opens far down gets there after its first paint.
+ * whenever the list holds its start or stops doing so, «sought» when the person asks for the top of
+ * the page, and once where it is after the page has settled: a page that opens far down gets there
+ * after its first paint.
  */
 export const KeepPlace = Mount.makeStream(
   "KeepPlace",
   {},
   (page: HTMLElement) =>
-    Stream.callback<ListStart>(
+    Stream.callback<PlaceNews>(
       Effect.fnUntraced(function* (queue) {
         const seen = yield* Deferred.make<void>();
 
@@ -316,7 +475,7 @@ export const KeepPlace = Mount.makeStream(
           Effect.sync(() =>
             keepPlace(
               page,
-              (start) => Queue.offerUnsafe(queue, start),
+              (news) => Queue.offerUnsafe(queue, news),
               () => Deferred.doneUnsafe(seen, Effect.void),
             ),
           ),
