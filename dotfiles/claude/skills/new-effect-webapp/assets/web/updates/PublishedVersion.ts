@@ -9,6 +9,7 @@ import {
   Effect,
   Layer,
   Option,
+  Queue,
   Schema,
   Semaphore,
   Stream,
@@ -61,6 +62,8 @@ export class PublishedVersion extends Context.Service<
     readonly state: Stream.Stream<ServerState>;
     /** Asks the server now; none when it does not answer, or not with a build. */
     readonly ask: Effect.Effect<Option.Option<PublishedBuild>>;
+    /** Asks soon, and nobody waits for the answer. */
+    readonly look: Effect.Effect<void>;
   }
 >()("@repo/web/updates/PublishedVersion") {
   static readonly make = Effect.fnUntraced(function* (
@@ -68,6 +71,7 @@ export class PublishedVersion extends Context.Service<
   ) {
     const http = yield* HttpClient.HttpClient;
     const one = yield* Semaphore.make(1);
+    const looks = yield* Queue.sliding<Hint>(1);
 
     const state = yield* SubscriptionRef.make<ServerState>({
       connection: "online",
@@ -104,7 +108,7 @@ export class PublishedVersion extends Context.Service<
     }).pipe(Semaphore.withPermit(one), Effect.withSpan("PublishedVersion.ask"));
 
     // One at a time, and one waiting is enough: they all ask the same.
-    yield* hints.pipe(
+    yield* Stream.merge(hints, Stream.fromQueue(looks)).pipe(
       Stream.buffer({ capacity: 1, strategy: "sliding" }),
       Stream.runForEach((hint) =>
         hint === "lost" ? connected("offline") : ask,
@@ -112,7 +116,11 @@ export class PublishedVersion extends Context.Service<
       Effect.forkScoped,
     );
 
-    return { state: SubscriptionRef.changes(state), ask };
+    return {
+      state: SubscriptionRef.changes(state),
+      ask,
+      look: Effect.asVoid(Queue.offer(looks, "look")),
+    };
   });
 
   static readonly layer = Layer.effect(this, this.make(browserHints)).pipe(

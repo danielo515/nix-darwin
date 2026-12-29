@@ -13,23 +13,26 @@ esto no tiene cómo enterarse de la siguiente. Un hash en el pie no es esta secc
 
 **Sección «Versión» en Ajustes** (o donde estén las opciones; si no hay, se crea): la versión de este
 dispositivo con su fecha en palabras («del 28 de diciembre de 2026, 19:43») y el hash en pequeño para
-soporte; si es la última; cuándo se comprobó; «Buscar actualizaciones»; y «Actualizar» cuando la hay.
+soporte; si es la última y cuándo se comprobó. **Nadie tiene que buscar nada**: la app mira sola y lo dice.
+Solo hay botón si hay algo que hacer: «Actualizar» con una versión nueva, «Reintentar» si no se pudo
+comprobar.
 
 **Aviso discreto** cuando hay una nueva, con «Actualizar» y «Ahora no». Va en el flujo de la página,
-encima del contenido, así no tapa nada; y ni al salir ni al irse mueve a quien lee más abajo
-(`assets/web/kit/comesUnnoticed.ts`, [lists.md](lists.md)). Aplazado, no vuelve hasta el día siguiente
-donde esté la persona o la siguiente versión. La versión del pie lleva a la sección.
+encima del contenido, así no tapa nada; y ni al salir ni al irse mueve a quien lee más abajo ni el botón
+que alguien tiene bajo el dedo (`comesUnnoticed.ts` y `keepStill.ts`, [lists.md](lists.md)).
+Aplazado, no vuelve hasta el día siguiente donde esté la persona o la siguiente versión. La versión del pie
+lleva a la sección.
 
 Los estados son una unión del dominio (`Schema.TaggedUnion`), cada uno con su texto:
 
 | Estado | Qué dice |
 | --- | --- |
-| Sin comprobar / comprobando | Aún no se ha mirado / «Buscando…» (visible medio segundo al menos) |
+| Sin comprobar / comprobando | Aún no se ha mirado / «Buscando…» (medio segundo al menos, y nunca en lugar de algo más útil: una versión ya ofrecida, un fallo o lo que hay en medio) |
 | Al día | Es la última, y cuándo se comprobó |
 | Hay una nueva | De cuándo es, y que no se pierde nada |
 | Descargando | Que se puede seguir usando la app |
 | Lista | Se abre al pulsar, también sin conexión; o qué hay que guardar o cerrar antes |
-| Sin conexión | No se puede comprobar; la app funciona igual |
+| Sin conexión | Que se comprobará cuando vuelva |
 | Falló | Qué hacer: no se pudo comprobar, no se descargó, aún no llega a todas partes, o se abrió la de antes |
 
 ## Plantillas
@@ -49,7 +52,8 @@ Los estados son una unión del dominio (`Schema.TaggedUnion`), cada uno con su t
 `@effect/platform-browser`; `holding` es para `effect/ui` (con React, un hook que haga lo mismo).
 
 **La plantilla no trae la vista**: la sección y el aviso son de cada app. Pintan `AppUpdate.version`,
-llaman a `check`, `update` y `putOff`, y cada uno es una región con nombre. El pie lleva
+llaman a `update` y `putOff`, y cada uno es una región con nombre. **La sección llama a `check` al abrirse**,
+y con «Reintentar» (`canRetryCheck`). El pie lleva
 `data-build="<sha>"`: por ahí sabe el test qué build corre. En la entrada (`main.ts`):
 
 ```ts
@@ -76,9 +80,11 @@ nunca es nueva. Por eso deshacer una versión con un commit que la revierte se o
 atrás desde el panel del proveedor no: despliega siempre hacia delante. Quién escribe el sello y cuándo:
 [conventions.md](conventions.md).
 
-**Cuándo comprueba.** Al abrir, al volver a la app (`visibilitychange`), al recuperar la red y cada 30
-minutos a la vista. Una petición a la vez, las que esperan se juntan en una, y ninguna automática mientras
-el navegador diga que no hay red. Una PWA de iPhone puede seguir abierta días: mirar solo al abrir no basta.
+**Cuándo comprueba.** Al abrir, al volver a la app (`visibilitychange`), al recuperar la red, al entrar en
+Ajustes y cada 5 minutos a la vista: es un GET pequeño, sin base de datos, y así un despliegue se dice
+mientras la persona aún está. En segundo plano no pregunta. Sin conexión sí lo intenta, en silencio: así se
+entera de que ha vuelto. Una petición a la vez, y las que esperan se
+juntan en una. Una PWA de iPhone puede seguir abierta días: mirar solo al abrir no basta.
 
 **Nunca recarga sola.** Solo tras pulsar «Actualizar», y si la descarga ha tardado más de 10 s, espera a
 otro toque: la persona ya está en otra cosa. Nada de `controllerchange → location.reload()`: ese evento
@@ -133,9 +139,13 @@ tres (`BUILD_INFO_FILE`) y los sirve uno tras otro delante del stage, también a
 2. De A a B a C sin recargar la pestaña de A: sigue cargando sus trozos.
 3. Con un formulario a medias: no recarga, dice qué hay en medio y lo escrito sigue ahí.
 4. Un despliegue a medias: lo dice, no recarga, y funciona cuando llega entero.
-5. Sin conexión: ni una petición, y su texto.
+5. Sin conexión: lo dice, sin botón, y cuando vuelve ofrece la nueva.
 6. «Ahora no»: no vuelve hasta la siguiente versión o el día siguiente.
-7. Con datos locales: lo guardado y sin enviar sigue ahí y llega a los demás (este lo escribes tú).
+7. Sin tocar nada: publicada con la app delante, o detrás de otra, el aviso sale solo; y al entrar en
+   Ajustes también.
+8. Una comprobación que falla lo dice, con «Reintentar».
+9. El aviso que entra con el dedo puesto no mueve lo que hay debajo.
+10. Con datos locales: lo guardado y sin enviar sigue ahí y llega a los demás (este lo escribes tú).
 
 `behaviors:check` no deja esta fila pendiente.
 
@@ -147,7 +157,7 @@ instala apps, y lo probado es WebKit y Chromium. Dilo en el informe y deja estos
 
 1. Con la app instalada y abierta desde antes, vuelve a ella: sale el aviso.
 2. Escribe algo sin guardarlo y toca «Actualizar»: dice qué hay en medio. Ciérralo y toca otra vez: se
-   abre la nueva, y Ajustes dice que es la última, con su fecha.
+   abre la nueva, y Ajustes dice que es la última, con su fecha y sin botones.
 3. En modo avión, ciérrala del todo y ábrela: abre la nueva.
 4. Con datos locales: apunta algo en modo avión, quítalo, actualiza enseguida y mira que llega.
 

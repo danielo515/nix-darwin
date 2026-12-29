@@ -78,7 +78,8 @@ export type UpdateProblem = typeof UpdateProblem.Type;
 /** What the app is doing about its version. */
 export const UpdateWork = Schema.TaggedUnion({
   Idle: {},
-  Checking: {},
+  /** Asking the server, again (`isRetry`) if the last time went wrong. */
+  Checking: { isRetry: Schema.Boolean },
   Downloading: {},
   /** The new version is here, and the app did not open again because of `by`. */
   Blocked: { by: Obstacle },
@@ -91,7 +92,7 @@ export type UpdateWork = typeof UpdateWork.Type;
 export const UpdatePhase = Schema.TaggedUnion({
   /** Nobody has asked the server yet. */
   NotChecked: {},
-  Checking: {},
+  Checking: { isRetry: Schema.Boolean },
   UpToDate: {},
   /** There is a new version, still to be downloaded. */
   Available: {},
@@ -150,16 +151,24 @@ const restingPhase = (facts: UpdateFacts): UpdatePhase => {
     : UpdatePhase.cases.NotChecked.make({});
 };
 
+/**
+ * The app checks by itself, so a check never takes away a version already on offer: it is only told
+ * while there is nothing better to tell.
+ */
 export const phaseOf = (facts: UpdateFacts): UpdatePhase =>
   UpdateWork.match(facts.work, {
     Idle: () => restingPhase(facts),
-    Checking: () => UpdatePhase.cases.Checking.make({}),
+    Checking: ({ isRetry }) =>
+      Option.isSome(updateOf(facts))
+        ? restingPhase(facts)
+        : UpdatePhase.cases.Checking.make({ isRetry }),
     Downloading: () => UpdatePhase.cases.Downloading.make({}),
     Blocked: ({ by }) =>
       UpdatePhase.cases.Ready.make({ inTheWay: Option.some(by) }),
     Failed: ({ problem }) =>
       // Without a connection there is nothing else to say about a check.
-      problem === "check-failed" && facts.connection === "offline"
+      problem === "check-failed" &&
+      (facts.connection === "offline" || Option.isSome(updateOf(facts)))
         ? restingPhase(facts)
         : UpdatePhase.cases.Failed.make({ problem }),
   });
@@ -182,6 +191,10 @@ export const canUpdate = (
 
   return isWaiting && Option.isSome(update);
 };
+
+/** Whether «Reintentar» is offered: the app checks by itself, unless it tried and could not. */
+export const canRetryCheck = (phase: UpdatePhase): boolean =>
+  UpdatePhase.guards.Failed(phase) && phase.problem === "check-failed";
 
 /** «Ahora no» to one version, kept on the device. */
 export const UpdatePutOff = Schema.Struct({
@@ -214,7 +227,7 @@ const isAboutUpdate = (phase: UpdatePhase): boolean =>
     Downloading: () => true,
     Ready: () => true,
     Offline: () => false,
-    // Only the settings ask for a check, and they say how it went.
+    // Only the settings tell how a check went.
     Failed: ({ problem }) => problem !== "check-failed",
   });
 

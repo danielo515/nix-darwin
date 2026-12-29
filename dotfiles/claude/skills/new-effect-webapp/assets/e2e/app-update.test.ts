@@ -20,9 +20,10 @@ const words = {
   section: "__VERSION_SECTION_TITLE__",
   update: "__UPDATE_BUTTON__",
   notNow: "__NOT_NOW_BUTTON__",
-  check: "__CHECK_BUTTON__",
+  retry: "__RETRY_BUTTON__",
   latest: "__IT_IS_THE_LATEST__",
   offline: "__NO_CONNECTION__",
+  checkFailed: "__COULD_NOT_CHECK__",
   notArrived: "__NOT_ARRIVED_YET__",
   downloadFailed: "__COULD_NOT_DOWNLOAD__",
 } as const;
@@ -92,6 +93,19 @@ const comeBack = (page: Page) =>
     document.dispatchEvent(new Event("visibilitychange"));
   });
 
+/** The app goes behind another one, or in front again, and knows it. */
+const setShown = (page: Page, isShown: boolean) =>
+  page.evaluate(
+    (state) => {
+      Object.defineProperty(document, "visibilityState", {
+        configurable: true,
+        get: () => state,
+      });
+      document.dispatchEvent(new Event("visibilitychange"));
+    },
+    isShown ? "visible" : "hidden",
+  );
+
 /** Counts how often the page loads from now on. */
 const countLoads = (page: Page) => {
   const loads = { count: 0 };
@@ -146,7 +160,7 @@ test("put off, the notice comes back with the next version, and the settings sti
   await expect(notice(page)).toBeVisible();
 });
 
-test("the version is not asked for without a connection @B-app-update", async ({
+test("without a connection it says so, and offers the new version once it returns @B-app-update", async ({
   page,
   deploys,
 }) => {
@@ -154,16 +168,113 @@ test("the version is not asked for without a connection @B-app-update", async ({
   await expect(section(page)).toContainText(words.latest);
   deploys.setSignal("down");
   deploys.publish("second");
-
-  const asked = deploys.timesAsked();
-
-  await section(page).getByRole("button", { name: words.check }).click();
+  await comeBack(page);
   await expect(section(page)).toContainText(words.offline);
-  expect(deploys.timesAsked()).toBe(asked);
+  await expect(section(page).getByRole("button")).toHaveCount(0);
 
   deploys.setSignal("up");
   await comeBack(page);
   await expect(updateIn(page)).toBeVisible();
+});
+
+test("opening the settings asks for the version, and there is nothing to tap for it @B-app-update", async ({
+  page,
+  deploys,
+}) => {
+  await openApp(page, "/", "first");
+  await expect.poll(deploys.timesAsked).toBeGreaterThan(0);
+  deploys.publish("second");
+  await page.locator(`a[href^="${settings}"]`).first().click();
+  await expect(section(page).getByRole("button")).toHaveText([words.update]);
+});
+
+test("a version published with the app in front, or in the background, is told without a tap @B-app-update", async ({
+  page,
+  deploys,
+}) => {
+  await page.clock.install();
+  await openApp(page, "/", "first");
+  await expect.poll(deploys.timesAsked).toBeGreaterThan(0);
+
+  const loads = countLoads(page);
+
+  // Nobody leaves the app, or touches it.
+  deploys.publish("second");
+  await expect(notice(page)).toBeHidden();
+  await page.clock.fastForward("05:30");
+  await expect(notice(page)).toBeVisible();
+  await notice(page).getByRole("button", { name: words.notNow }).click();
+  await expect(notice(page)).toBeHidden();
+
+  // Now it is behind another app for a while, and asks nothing meanwhile.
+  await setShown(page, false);
+
+  const asked = deploys.timesAsked();
+
+  deploys.publish("third");
+  await page.clock.fastForward("20:00");
+  await page.waitForTimeout(500);
+  expect(deploys.timesAsked()).toBe(asked);
+  await expect(notice(page)).toBeHidden();
+  await setShown(page, true);
+  await expect(notice(page)).toBeVisible();
+
+  // Being told is all: it does not open again by itself.
+  await expectRuns(page, "first");
+  expect(loads()).toBe(0);
+});
+
+test.describe("without a service worker", () => {
+  // The page's requests reach `page.route` in WebKit too.
+  test.use({ serviceWorkers: "block" });
+
+  test("a check that goes wrong is said, and can be tried again @B-app-update", async ({
+    page,
+  }) => {
+    const server = { works: false };
+
+    await page.route(/\/api\/version$/u, (route) =>
+      server.works ? route.continue() : route.fulfill({ status: 503 }),
+    );
+    await page.goto(settings);
+    await expect(section(page)).toContainText(words.checkFailed);
+    await expect(section(page).getByRole("button")).toHaveText([words.retry]);
+
+    server.works = true;
+    await section(page).getByRole("button", { name: words.retry }).click();
+    await expect(section(page)).toContainText(words.latest);
+    await expect(section(page).getByRole("button")).toHaveCount(0);
+  });
+});
+
+test("the notice that comes in does not move what is under the finger @B-app-update", async ({
+  page,
+  deploys,
+}) => {
+  await openApp(page, settings, "first");
+
+  const field = page.getByLabel("__FIELD_OF_A_FORM__");
+  const before = await field.boundingBox();
+
+  if (before === null) {
+    throw new Error("The field is not in sight");
+  }
+
+  await page.mouse.move(
+    before.x + before.width / 2,
+    before.y + before.height / 2,
+  );
+  await page.mouse.down();
+  deploys.publish("second");
+  await comeBack(page);
+  await expect(notice(page)).toBeAttached();
+  await page.waitForTimeout(300);
+
+  const after = await field.boundingBox();
+
+  expect(Math.abs((after?.y ?? -9999) - before.y)).toBeLessThan(1.5);
+  await page.mouse.up();
+  await expect(field).toBeFocused();
 });
 
 test("an update does not lose what is being written: it says so and waits @B-app-update", async ({

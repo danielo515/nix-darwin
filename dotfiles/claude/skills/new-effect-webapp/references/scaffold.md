@@ -93,18 +93,19 @@ cada bloque con su commit y `pnpm run check` en verde:
    `main.test-entry.ts`, marcador, `scripts/scan-bundle.ts` (+ `esbuild`), regla de lint.
 5. **e2e** ([e2e.md](e2e.md)): `playwright.config.ts`, `e2e/` y un primer test real (p. ej.
    cabeceras + `/api/version` + un comportamiento) que pase en WebKit y Chromium.
-6. **Versión y actualización** ([updates.md](updates.md), con UI): sus plantillas, la sección en Ajustes,
-   el aviso, el service worker si lo hay, su montaje en la entrada y sus tests, terminados aquí. No se
-   deja para después: los dispositivos que instalen una versión sin esto no se enteran de las
+6. **Versión y actualización** ([updates.md](updates.md), con UI): antes, las piezas del kit y el armazón
+   que llena el `main` ([lists.md](lists.md), «Piezas»), que el aviso necesita; después, sus
+   plantillas, la sección en Ajustes, el aviso, el service worker si lo hay, su montaje en la entrada y
+   sus tests, terminados aquí. No se deja para después: los dispositivos que instalen una versión sin esto no se enteran de las
    siguientes.
 7. **Listas** ([lists.md](lists.md)): con API, `Page.ts` y `Page.test.ts` en `packages/domain`; con UI,
-   `ListWindow.ts` y las piezas del kit, con el botón de volver arriba en el armazón (y en la pestaña
-   actual) aunque aún no haya listas largas: vale para cualquier página larga; el inventario en
+   `ListWindow.ts`, y el botón de volver arriba en el armazón (y en la pestaña actual) aunque aún no haya
+   listas largas: vale para cualquier página larga; el inventario en
    `.docs/development/architecture.md`.
    Las listas que ya pinte el scaffold nacen cortadas; si no hay ninguna, `test.fixme`, y se cierra
    con la primera.
 8. **Comportamientos** ([e2e.md](e2e.md), con UI): `.docs/product/behaviors.md` y
-   `scripts/behaviors-check.ts`, dentro de `check`. Exige las filas de los pasos 6 y 7.
+   `scripts/behaviors-check.ts`, dentro de `check`. Exige las filas de los pasos 6 y 7, tres en total.
 9. **CI/CD y ramas** ([release.md](release.md), [branches.md](branches.md)): workflows, scripts de
    ramas y secretos, `pin-actions.sh`.
 10. **Docs** ([agents-docs.md](agents-docs.md)): guías de `.docs/development/`.

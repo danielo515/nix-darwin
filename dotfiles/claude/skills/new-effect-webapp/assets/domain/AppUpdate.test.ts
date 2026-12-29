@@ -2,6 +2,7 @@
 import { describe, expect, it } from "@effect/vitest";
 import { DateTime, Option } from "effect";
 import {
+  canRetryCheck,
   canUpdate,
   firstObstacle,
   isNewerBuild,
@@ -123,6 +124,34 @@ describe("phaseOf", () => {
     ).toStrictEqual(cases.Offline.make({}));
   });
 
+  it("checks without taking away a version already on offer", () => {
+    const checking: UpdateFacts = {
+      ...facts,
+      work: UpdateWork.cases.Checking.make({ isRetry: false }),
+    };
+
+    const failed: UpdateFacts = {
+      ...facts,
+      work: UpdateWork.cases.Failed.make({ problem: "check-failed" }),
+    };
+
+    expect(phaseOf(checking)).toStrictEqual(
+      cases.Checking.make({ isRetry: false }),
+    );
+    expect(phaseOf(failed)).toStrictEqual(
+      cases.Failed.make({ problem: "check-failed" }),
+    );
+
+    for (const asking of [checking, failed]) {
+      const offered = { ...asking, published: Option.some(tuesday) };
+
+      expect(phaseOf(offered)).toStrictEqual(cases.Available.make({}));
+      expect(
+        phaseOf({ ...offered, installed: Option.some(tuesday) }),
+      ).toStrictEqual(ready);
+    }
+  });
+
   it("tells what is in the way, and why it failed", () => {
     expect(
       phaseOf({
@@ -156,6 +185,24 @@ describe("canUpdate", () => {
     expect(
       canUpdate(cases.Failed.make({ problem: "check-failed" }), Option.none()),
     ).toBe(false);
+  });
+});
+
+describe("canRetryCheck", () => {
+  it("is only for a check that went wrong", () => {
+    expect(canRetryCheck(cases.Failed.make({ problem: "check-failed" }))).toBe(
+      true,
+    );
+
+    for (const phase of [
+      cases.Failed.make({ problem: "download-failed" }),
+      cases.UpToDate.make({}),
+      cases.Offline.make({}),
+      cases.NotChecked.make({}),
+      cases.Available.make({}),
+    ]) {
+      expect(canRetryCheck(phase)).toBe(false);
+    }
   });
 });
 

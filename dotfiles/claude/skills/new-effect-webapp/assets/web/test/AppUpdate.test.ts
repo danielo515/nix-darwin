@@ -425,16 +425,114 @@ describe("AppUpdate", () => {
         yield* fourIntervals;
         yield* expectValue(world.asked, 5);
 
-        // «Buscar actualizaciones».
-        yield* Ref.set(world.server, second);
-
-        // Whoever asked may leave the screen meanwhile: the answer comes all the same.
+        // The settings open, again and again while the answer comes: it is one question. Whoever
+        // opened them may leave meanwhile, and the answer comes all the same.
+        yield* app.check;
+        yield* app.check;
         yield* app.check;
         yield* TestClock.adjust("100 millis");
-        expect((yield* app.now).phase).toStrictEqual(cases.Checking.make({}));
+        expect((yield* app.now).phase).toStrictEqual(
+          cases.Checking.make({ isRetry: false }),
+        );
         yield* TestClock.adjust("1 second");
         yield* expectValue(world.asked, 6);
+        expect((yield* app.now).phase).toStrictEqual(cases.UpToDate.make({}));
+
+        // A new version is told as soon as the server says it.
+        yield* Ref.set(world.server, second);
+        yield* app.check;
+        yield* TestClock.adjust("100 millis");
+        yield* expectValue(world.asked, 7);
         expect((yield* app.now).phase).toStrictEqual(cases.Available.make({}));
+      }),
+  );
+
+  it.effect(
+    "tells by itself of a version published while the app is in front",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* makeWorld;
+        const app = yield* world.open(first);
+
+        yield* Ref.set(world.server, second);
+        expect((yield* app.now).suggested).toBe(false);
+
+        yield* TestClock.adjust(checkInterval);
+
+        const told = yield* app.now;
+
+        expect(told.phase).toStrictEqual(cases.Available.make({}));
+        expect(told.suggested).toBe(true);
+        yield* expectValue(world.reopened, 0);
+      }),
+  );
+
+  it.effect(
+    "tells of a version published in the background on coming back, and not before",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* makeWorld;
+        const app = yield* world.open(first);
+
+        yield* Ref.set(world.shown, false);
+        yield* Ref.set(world.server, second);
+        yield* TestClock.adjust("3 hours");
+        yield* expectValue(world.asked, 1);
+        expect((yield* app.now).suggested).toBe(false);
+
+        yield* Ref.set(world.shown, true);
+        yield* world.hint("look");
+        yield* TestClock.adjust("1 second");
+        yield* expectValue(world.asked, 2);
+        expect((yield* app.now).suggested).toBe(true);
+      }),
+  );
+
+  it.effect(
+    "checks without hiding what it was saying, nor holding «Actualizar» back",
+    () =>
+      Effect.gen(function* () {
+        const world = yield* makeWorld;
+
+        yield* Ref.set(world.server, second);
+        yield* Ref.set(world.installing, "not-arrived");
+
+        const app = yield* world.open(first);
+
+        // The settings open and close while the notice says each thing.
+        const checkSays = Effect.fnUntraced(function* (phase: UpdatePhase) {
+          const asked = yield* Ref.get(world.asked);
+
+          yield* app.check;
+          expect((yield* app.now).phase).toStrictEqual(phase);
+          yield* TestClock.adjust("1 second");
+          expect((yield* app.now).phase).toStrictEqual(phase);
+          yield* expectValue(world.asked, asked + 1);
+        });
+
+        yield* checkSays(cases.Available.make({}));
+
+        yield* app.update;
+        yield* TestClock.adjust("1 second");
+        yield* checkSays(cases.Failed.make({ problem: "not-arrived" }));
+
+        yield* Ref.set(world.installing, "installs");
+        yield* Ref.set(world.obstacle, Option.some("form"));
+        yield* app.update;
+        yield* TestClock.adjust("1 second");
+        yield* checkSays(cases.Ready.make({ inTheWay: Option.some("form") }));
+
+        // A tap while it checks is not lost, and the check's end does not cut it short.
+        const next = yield* world.open(first);
+
+        yield* Ref.set(world.server, third);
+        yield* Ref.set(world.installing, "slowly");
+        yield* next.check;
+        yield* next.update;
+        yield* TestClock.adjust("2 seconds");
+        expect((yield* next.now).phase).toStrictEqual(
+          cases.Downloading.make({}),
+        );
       }),
   );
 
@@ -460,11 +558,23 @@ describe("AppUpdate", () => {
         cases.Failed.make({ problem: "check-failed" }),
       );
 
+      // «Reintentar», which goes wrong again.
+      yield* app.check;
+      expect((yield* app.now).phase).toStrictEqual(
+        cases.Checking.make({ isRetry: true }),
+      );
+      yield* TestClock.adjust("1 second");
+      expect((yield* app.now).phase).toStrictEqual(nonsense.phase);
+
       const offline = yield* checkWith("offline");
 
       expect(offline.phase).toStrictEqual(cases.Offline.make({}));
       // What it knew stays.
       expect(offline.checkedAt).toStrictEqual(checkedAt);
+
+      // Opening the settings now does not say that it looks: there is nobody to ask.
+      yield* app.check;
+      expect((yield* app.now).phase).toStrictEqual(cases.Offline.make({}));
 
       yield* Ref.set(world.server, first);
       yield* world.hint("look");

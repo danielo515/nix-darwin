@@ -4,7 +4,8 @@
  * so. Nothing here opens the app again by itself, and an «Actualizar» does so at most once: if the
  * app comes back with the same version, it says it instead of trying again.
  *
- * The server is asked on opening, every `checkInterval` while the app is in front, and whenever
+ * Nobody has to look for a new version: the server is asked on opening, every `checkInterval` while
+ * the app is in front, on opening the settings (their section calls `check`), and whenever
  * `PublishedVersion` finds a reason (coming back to the app, the connection returning).
  */
 import {
@@ -36,8 +37,12 @@ import { InstalledApp } from "./InstalledApp";
 import { PublishedBuild, PublishedVersion } from "./PublishedVersion";
 import { UnsavedWork } from "./UnsavedWork";
 
-/** How often the server is asked while the app stays in front and nothing else asks it. */
-export const checkInterval = Duration.minutes(30);
+/**
+ * How often the server is asked while the app stays in front. A question is one small GET that needs
+ * no database, so the limit is not the cost but how soon it is of use: a deploy is told while whoever
+ * is using the app still is. In the background it does not ask: coming back does.
+ */
+export const checkInterval = Duration.minutes(5);
 
 /** «Buscando…» stays this long at least, or nobody would see that it looked. */
 const seenChecking = Duration.millis(500);
@@ -163,11 +168,35 @@ const askNowAndThen = (
     ),
   );
 
+type WorkRef = SubscriptionRef.SubscriptionRef<UpdateWork>;
+
+/** Starts the download unless it is going on: whether it did. A check does not hold it back. */
+const beginDownload = (work: WorkRef) =>
+  SubscriptionRef.modify(work, (doing) =>
+    UpdateWork.guards.Downloading(doing)
+      ? [false, doing]
+      : [true, UpdateWork.cases.Downloading.make({})],
+  );
+
+/** Starts a check if there is nothing else to tell: whether it did. */
+const beginCheck = (work: WorkRef) =>
+  SubscriptionRef.modify(work, (doing) => {
+    const isRetry =
+      UpdateWork.guards.Failed(doing) && doing.problem === "check-failed";
+
+    return isRetry || UpdateWork.guards.Idle(doing)
+      ? [true, UpdateWork.cases.Checking.make({ isRetry })]
+      : [false, doing];
+  });
+
 export class AppUpdate extends Context.Service<
   AppUpdate,
   {
     readonly version: Stream.Stream<AppVersion>;
-    /** Asks the server now. */
+    /**
+     * Asks the server now, telling how it goes, unless it is already asking. What the screens are
+     * saying that matters more (a problem, what is in the way) stays: then it asks quietly.
+     */
     readonly check: Effect.Effect<void>;
     /** Brings the new version and opens the app with it, unless something is in the way. */
     readonly update: Effect.Effect<void>;
@@ -242,34 +271,41 @@ export class AppUpdate extends Context.Service<
       );
     });
 
-    /** Moves to `next` unless something is going on: whether it did. */
-    const begin = (next: UpdateWork) =>
-      SubscriptionRef.modify(work, (doing) =>
-        UpdateWork.guards.Checking(doing) ||
-        UpdateWork.guards.Downloading(doing)
-          ? [false, doing]
-          : [true, next],
-      );
-
     const askServer = Effect.gen(function* () {
       const [said] = yield* Effect.all(
         [server.ask, Effect.sleep(seenChecking)],
         { concurrency: "unbounded" },
       );
 
-      yield* SubscriptionRef.set(
-        work,
-        Option.isSome(said)
-          ? idleWork
-          : UpdateWork.cases.Failed.make({ problem: "check-failed" }),
+      const checked = Option.isSome(said)
+        ? idleWork
+        : UpdateWork.cases.Failed.make({ problem: "check-failed" });
+
+      // «Actualizar» may have been tapped meanwhile.
+      yield* SubscriptionRef.update(work, (doing) =>
+        UpdateWork.guards.Checking(doing) ? checked : doing,
       );
     });
 
     const check = Effect.gen(function* () {
-      if (yield* begin(UpdateWork.cases.Checking.make({}))) {
-        // Leaving the screen does not stop it: it would say that it is looking for ever.
-        yield* Effect.forkIn(askServer, own);
+      const doing = yield* SubscriptionRef.get(work);
+
+      if (UpdateWork.guards.Checking(doing)) {
+        return;
       }
+
+      const known = yield* server.state.pipe(Stream.runHead);
+
+      // Without a connection it goes on saying so, rather than that it looks.
+      if (
+        Option.exists(known, ({ connection }) => connection === "offline") ||
+        !(yield* beginCheck(work))
+      ) {
+        return yield* server.look;
+      }
+
+      // Leaving the screen does not stop it: it would say that it is looking for ever.
+      yield* Effect.forkIn(askServer, own);
     }).pipe(Effect.withSpan("AppUpdate.check"));
 
     /** Opens the app with `update`, or says what is in the way and waits for the next tap. */
@@ -322,10 +358,7 @@ export class AppUpdate extends Context.Service<
         updateOf(current),
       );
 
-      if (
-        Option.isNone(wanted) ||
-        !(yield* begin(UpdateWork.cases.Downloading.make({})))
-      ) {
+      if (Option.isNone(wanted) || !(yield* beginDownload(work))) {
         return;
       }
 
