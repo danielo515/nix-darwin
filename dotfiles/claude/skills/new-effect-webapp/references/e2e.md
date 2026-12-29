@@ -12,7 +12,8 @@ Por defecto en toda web-app con UI. Implementación de referencia (solo lectura)
   `"e2e:visual:update": "pnpm run build && playwright test e2e/visual.test.ts --update-snapshots=changed"`.
 - Plantillas en `assets/e2e/`: `playwright.config.ts`, `local-stage.ts` (lanza `alchemy dev --stage local`),
   `workers.ts`, `csp.ts`, y `deploys.ts` con `app-update.test.ts` ([updates.md](updates.md)) y
-  `long-lists.test.ts` ([lists.md](lists.md)). `.gitignore`: `playwright-report`, `test-results`.
+  `long-lists.test.ts` y `back-to-top.test.ts` ([lists.md](lists.md)).
+  `.gitignore`: `playwright-report`, `test-results`.
 - Proyectos: `webkit-iphone` (iPhone 15; WebKit hace de Safari iOS), `chromium-mobile` (Pixel 7) y,
   si hay layout de escritorio, `chromium-desktop`. Ajusta al dispositivo principal de la entrevista.
 - CI: el bloque `__IF_E2E__` de `assets/workflows/ci.yml` (caché de navegadores por versión,
@@ -36,6 +37,9 @@ Por defecto en toda web-app con UI. Implementación de referencia (solo lectura)
   todos en `~/Library/WebKit` y nunca lo vacía. Con los restos de cinco días, la primera escritura grande
   tardaba 6-14 s. En `launchPersistentContext`, `env: { ...process.env, CFFIXED_USER_HOME: profile }`, y
   borra el perfil al cerrar.
+- **Los dispositivos de un test se cierran uno tras otro**, no a la vez: en macOS, el servicio del
+  portapapeles puede caerse al cerrarse varios WebKit, y entonces ninguno abre durante un rato. Falta medir
+  cuánto ayuda.
 - **Una sola mirada**: nada de `isVisible()` para esperar y otra vez para decidir, y menos si hay una
   navegación en medio: entre las dos, la pantalla cambia. Espera a estar en la página y decide con lo que
   devolvió esa espera (`textContent()` de `a.or(b)`).
@@ -67,8 +71,8 @@ diarios con id `B-…` y sus ficheros de test; cada test acaba su título en `@B
 `pnpm run behaviors:check` (`assets/scripts/behaviors-check.ts`, dentro de `check`) falla si falta
 alguno o sobra un id. Empieza con los 3-5 que salgan de los ejemplos de uso de la entrevista.
 
-Dos filas vienen puestas y el script las exige en toda app con UI: `B-app-update`
-([updates.md](updates.md)), que no puede quedar pendiente, y `B-long-lists` ([lists.md](lists.md)), que
-solo espera (`test.fixme` y su línea en `mayWait`) mientras no haya ninguna lista que pueda crecer. Los
-tests unitarios de las piezas no llevan esos dos ids: uno solo que corra haría pasar la fila por probada.
+Tres filas vienen puestas y el script las exige en toda app con UI: `B-app-update`
+([updates.md](updates.md)) y `B-back-to-top` ([lists.md](lists.md)), que no pueden quedar pendientes, y
+`B-long-lists`, que solo espera (`test.fixme` y su línea en `mayWait`) mientras no haya ninguna lista que pueda crecer. Los
+tests unitarios de las piezas no llevan esos ids: uno solo que corra haría pasar la fila por probada.
 Sin e2e, sus tests van en Vitest. Lo pendiente se nombra en cada pasada.

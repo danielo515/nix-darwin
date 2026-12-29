@@ -2,7 +2,7 @@
 import { describe, it } from "@effect/vitest";
 import { Effect } from "effect";
 import { HtmlLocator, HtmlScene } from "effect/ui/html/testing";
-import { BackToTop, firstScreen, firstTwoScreens } from "../src/kit/BackToTop";
+import { BackToTop, FollowDepth } from "../src/kit/BackToTop";
 import { FocusTop, GoToTop } from "../src/kit/pageTop";
 
 const button = HtmlLocator.role("button", { name: "__BACK_TO_TOP__" });
@@ -16,20 +16,13 @@ describe("back to the top", () => {
       Effect.gen(function* () {
         const s = yield* HtmlScene.make(BackToTop, {});
 
-        s.mounted(firstScreen, true)
-          .mounted(firstTwoScreens, true)
+        s.mounted(FollowDepth, "near")
           .expect(button)
           .toHaveAttribute("class", "to-top__button")
-          .mounted(firstScreen, false)
-          .expect(button)
-          .toHaveAttribute("class", "to-top__button")
-          .mounted(firstTwoScreens, false)
+          .mounted(FollowDepth, "deep")
           .expect(button)
           .toHaveAttribute("class", shown)
-          .mounted(firstTwoScreens, true)
-          .expect(button)
-          .toHaveAttribute("class", shown)
-          .mounted(firstScreen, true)
+          .mounted(FollowDepth, "near")
           .expect(button)
           .toHaveAttribute("class", "to-top__button");
       }),
@@ -39,8 +32,7 @@ describe("back to the top", () => {
     Effect.gen(function* () {
       const s = yield* HtmlScene.make(BackToTop, {});
 
-      s.mounted(firstScreen, false)
-        .mounted(firstTwoScreens, false)
+      s.mounted(FollowDepth, "deep")
         .click(button)
         .expectExact(FocusTop, GoToTop)
         .resolve(FocusTop, undefined)

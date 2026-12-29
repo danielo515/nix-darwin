@@ -22,6 +22,10 @@
   height: 100vh;
 }
 
+.to-top__mark--two {
+  height: 200vh;
+}
+
 /* On the side where rows have no figures, above the tabs. What else floats down there (an «undo»
    bar) lifts it with `--to-top-lift`. */
 .to-top__button {

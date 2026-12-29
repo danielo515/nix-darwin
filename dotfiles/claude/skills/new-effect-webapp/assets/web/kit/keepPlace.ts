@@ -1,5 +1,6 @@
-// Template (apps/web/src/kit/keepPlace.ts): references/lists.md. The page needs
-// `overflow-anchor: none`. `keepPlace` is plain DOM; only `KeepPlace`, at the end, is effect/ui.
+// Template (apps/web/src/kit/keepPlace.ts, with `keepStill.ts` and `pageTop.ts`): references/lists.md.
+// The page needs `overflow-anchor: none`. `keepPlace` is plain DOM; only `KeepPlace`, at the end, is
+// effect/ui.
 /**
  * Keeps the reader's place in a page with a long list, by hand: Safari does not do it when
  * something above changes, and a list that leaves the page for another view comes back where it
@@ -8,9 +9,13 @@
  * What it reads from the page it is mounted on: the list (`data-place-list`, whose value is
  * whether it holds the reader's place also at its start) and its rows (`data-place-row`, each with
  * its id). When the list's `data-place-jump` changes, the list's start comes into sight.
+ *
+ * It measures from the page, so it does not see what comes in above it; `keepStill` does that part
+ * for whoever is using something on the page.
  */
 import { Array as Arr, Deferred, Effect, Option, Queue, Stream } from "effect";
 import { Mount } from "effect/ui";
+import { keepStill, remainderOf } from "./keepStill";
 import { hearToTop, ownMoves } from "./pageTop";
 
 /** Where the list's first row is: in sight or still to come, or above what the reader sees. */
@@ -31,6 +36,8 @@ interface PlacedRow {
 /** What was in sight the last time anybody looked. */
 interface Place {
   readonly scroll: number;
+  /** Where the page started in the document: what is above it may change while the list is away. */
+  readonly origin: number;
   /** Whether the list's edge was above the screen: what comes in before a row does not move it. */
   readonly isEdgePassed: boolean;
   /** What the list asked for then: the change that ends it is still to be held. */
@@ -56,9 +63,6 @@ const unmoved = 0.05;
 /** How long after the list comes back its place wins over other scrolls, in ms. */
 const settleTime = 600;
 
-/** Of a scroll that fell short: less than a pixel is rounding, more is the page's end. */
-export const remainderOf = (left: number) => (Math.abs(left) < 1 ? left : 0);
-
 const rowId = (row: HTMLElement) => row.dataset["placeRow"] ?? "";
 
 const rowsOf = (list: HTMLElement) =>
@@ -78,6 +82,20 @@ const stillThere = (list: HTMLElement, { rows, elements }: Place) => {
     ? elements
     : Arr.filter(rowsOf(list), (row) => known.includes(rowId(row)));
 };
+
+/** By its first row, not its edge: while that one is in sight, so is what comes in before it. */
+const startOf = (list: HTMLElement): ListStart =>
+  Option.fromNullishOr(
+    list.querySelector<HTMLElement>("[data-place-row]"),
+  ).pipe(Option.exists((row) => row.getBoundingClientRect().bottom <= 0))
+    ? "passed"
+    : "ahead";
+
+const holdOf = (list: HTMLElement): StartHold =>
+  list.dataset["placeList"] === "holds" ? "holds" : "pushes";
+
+const jumpOf = (list: HTMLElement) =>
+  Option.fromUndefinedOr(list.dataset["placeJump"]);
 
 /** The first row that ends below the top of the screen: the rows go down the page in order. */
 const firstInSight = (rows: ReadonlyArray<HTMLElement>): number => {
@@ -222,6 +240,8 @@ const keepPlace = (
   const listOf = () =>
     Option.fromNullishOr(page.querySelector<HTMLElement>("[data-place-list]"));
 
+  const originOf = () => page.getBoundingClientRect().top + window.scrollY;
+
   const placed = (rows: ReadonlyArray<HTMLElement>) => {
     const origin = page.getBoundingClientRect().top;
 
@@ -230,20 +250,6 @@ const keepPlace = (
       top: row.getBoundingClientRect().top - origin,
     }));
   };
-
-  /** By its first row, not its edge: while that one is in sight, so is what comes in before it. */
-  const startOf = (list: HTMLElement): ListStart =>
-    Option.fromNullishOr(
-      list.querySelector<HTMLElement>("[data-place-row]"),
-    ).pipe(Option.exists((row) => row.getBoundingClientRect().bottom <= 0))
-      ? "passed"
-      : "ahead";
-
-  const holdOf = (list: HTMLElement): StartHold =>
-    list.dataset["placeList"] === "holds" ? "holds" : "pushes";
-
-  const jumpOf = (list: HTMLElement) =>
-    Option.fromUndefinedOr(list.dataset["placeJump"]);
 
   const isSameJump = (list: HTMLElement) =>
     Option.getOrUndefined(state.jump) === list.dataset["placeJump"];
@@ -275,6 +281,7 @@ const keepPlace = (
     state.madeUp = 0;
     state.place = Option.some({
       scroll: window.scrollY,
+      origin: originOf(),
       isEdgePassed: list.getBoundingClientRect().top < 0,
       hold,
       rows: placed(elements),
@@ -302,10 +309,14 @@ const keepPlace = (
     }
   };
 
+  /** The scroll that leaves the list where it was. Someone at the top stays there, and sees it all. */
+  const scrollFor = ({ scroll, origin }: Place) =>
+    scroll + state.madeUp + (scroll > 0 ? originOf() - origin : 0);
+
   /** Puts the list where it was when it left the page. */
   const bringBack = (list: HTMLElement, place: Place) => {
     state.madeUp = isKept(place) ? shiftSince(list, place) : 0;
-    goTo(place.scroll + state.madeUp);
+    goTo(scrollFor(place));
   };
 
   const isSettling = () => performance.now() < state.settlesAt;
@@ -406,7 +417,7 @@ const keepPlace = (
 
     const isOurs = Option.exists(
       state.place,
-      ({ scroll }) => Math.abs(window.scrollY - scroll - state.madeUp) < 1,
+      (place) => Math.abs(window.scrollY - scrollFor(place)) < 1,
     );
 
     if (!isIt && !isOurs) {
@@ -480,6 +491,11 @@ export const KeepPlace = Mount.makeStream(
             ),
           ),
           ({ stop }) => Effect.sync(stop),
+        );
+
+        yield* Effect.acquireRelease(
+          Effect.sync(() => keepStill(page, "above the page")),
+          (stop) => Effect.sync(stop),
         );
 
         yield* Deferred.await(seen).pipe(

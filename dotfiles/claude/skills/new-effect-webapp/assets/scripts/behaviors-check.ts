@@ -32,6 +32,7 @@ const testRoots: ReadonlyArray<string> = [
  */
 const requiredBehaviors: ReadonlyArray<string> = [
   "B-app-update",
+  "B-back-to-top",
   "B-long-lists",
 ];
 

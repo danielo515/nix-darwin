@@ -68,10 +68,20 @@ datos en el servidor valen igual: `sought` vuelve a la primera página.
 | --- | --- | --- |
 | `keepPlace.ts` | Guarda el sitio de quien lee la lista y lo devuelve al volver de un detalle | El `main` de la página con la lista |
 | `BackToTop.ts`, `backToTop.css`, `pageTop.ts` | El botón de volver arriba, y cómo se sube | El armazón de la app, una vez |
-| `keepStill.ts` | Lo que entra encima no mueve lo que se está usando | El `main` de páginas con formularios o botones bajo algo que llega tarde |
+| `keepStill.ts` | Lo que entra encima no mueve lo que se está usando | El `main` de todas las demás páginas |
 | `comesUnnoticed.ts` | Un aviso que sale o se va encima no mueve a quien lee más abajo | El propio aviso |
 
-`KeepPlace` y `KeepsStill` **nunca en la misma página**: corregirían dos veces. Son para `effect/ui`; con React,
+Copia todas: se importan entre sí. `KeepPlace` y `KeepsStill` **nunca en la misma página**: corregirían dos
+veces, y `KeepPlace` ya pone en marcha su parte. Miden desde el padre del `main`, donde salen la barra y los
+avisos, así que el armazón es una columna y **el `main` la llena**; si no, el margen de un título falsea la
+medida y en una página corta no hay sitio para corregir:
+
+```css
+.shell { display: flex; flex-direction: column; min-height: 100dvh; }
+.shell > main { flex: 1; }
+```
+
+Son para `effect/ui`; con React,
 la parte de DOM vale igual dentro de un hook. Así se conecta la lista:
 
 ```ts
@@ -99,6 +109,11 @@ h.li.attrs({ tabindex: "-1", "data-place-row": entry.id })
 - **Volver arriba es fácil**: un botón flotante, **uno para toda la app** y no uno por lista.
   - Sale al bajar dos pantallas y se va al volver a la primera, así no parpadea en una raya. Lo dice el
     navegador al cruzar dos marcas: nada corre en cada scroll.
+  - **Un solo `IntersectionObserver` para las dos marcas**, que decide con lo que trae cada aviso (su
+    rectángulo y el de la pantalla), por orden de `time`, y al que se vuelve a preguntar cuando una marca se
+    pinta o cambia de tamaño. Con «no se ve» a secas falla de tres formas: WebKit lo dice, sin tamaño, de
+    lo que aún no ha pintado mientras cargan los estilos (el botón parpadeaba al abrir); entre dos
+    observadores no hay orden; y Chromium junta por marca los avisos atrasados.
   - Abajo a la izquierda, sobre las pestañas: ahí las filas no tienen importes. 44 px, área segura y
     nombre accesible. Si flota algo más (un «Deshacer»), se sube (`--to-top-lift`).
   - No está con el teclado abierto ni mientras se enseña un aviso: quien lo trae a la vista pone
@@ -119,8 +134,9 @@ h.li.attrs({ tabindex: "-1", "data-place-row": entry.id })
   - **Nunca leas todas las filas en cada scroll.** Con 5.000 y la CPU frenada 5 veces, un fotograma pasó
     de 14 a 30 ms; con 400 filas no se nota.
 - **Ni mueve lo que se usa.** Si algo entra encima de un formulario, el botón se va de debajo del dedo y
-  el toque se pierde. `keepStill.ts` hace el scroll en el mismo turno, también arriba del todo y con el
-  dedo puesto. Si nadie usa la página, lo nuevo entra como siempre.
+  el toque se pierde. `keepStill.ts` hace el scroll en el mismo turno, también arriba del todo, con el
+  dedo puesto y cuando lo que entra está encima del `main`. Si nadie usa la página, lo nuevo entra como
+  siempre.
 - **Los totales lo cuentan todo**: saldos, sumas, «312 movimientos» y exportaciones salen de su propia
   consulta, nunca de las filas pintadas.
 - **Saltar** a un año o mes cuando la lista es muy larga (más de dos páginas y de un grupo). Una lista
@@ -138,11 +154,14 @@ h.li.attrs({ tabindex: "-1", "data-place-row": entry.id })
   otro dispositivo (también mientras se sube), sin conexión y el total completo. Los casos que
   fallaron: un salto a menos de una página de lo más nuevo, y una fila que llega con la primera a medio
   salir.
+- **Volver arriba** tiene su fila, `B-back-to-top`, desde el primer día: `assets/e2e/back-to-top.test.ts` vale
+  con cualquier página y fuerza los dos casos raros, los estilos que llegan tarde y los avisos atrasados.
 - **La importación también**: importa un fichero de miles de filas por el camino real, mira la
   pantalla de revisión y abre después la lista. Es por donde llegan los datos de golpe.
 - **Con el aviso de versión nueva a la vista** ([updates.md](updates.md)): ni al salir ni al irse mueve
   la fila que se lee.
-- **Formularios bajo algo que llega tarde**: con el dedo puesto en el botón (`mouse.down`), entra lo de
+- **Botones bajo algo que llega tarde**: el del aviso de versión ya viene en `app-update.test.ts`. En las
+  demás páginas, con el dedo puesto en el botón (`mouse.down`), entra lo de
   encima, se levanta el dedo y cuenta como un toque.
 - **Mide el scroll a mano con las 5.000 filas ya pintadas** y la CPU frenada, antes y después de tocar estas
   piezas: ningún test con pocas filas avisa.
@@ -165,6 +184,3 @@ Límites conocidos de las plantillas:
 
 - Recargar la página pierde el sitio.
 - Si llegan más de 50 filas con la primera a medio salir, lo que se lee cambia.
-- `KeepsStill` solo ve lo que hay dentro de donde se monta. Un aviso que sale **encima del `main`**, como el de
-  versión nueva, mueve lo que se usa cuando la página está arriba del todo (58 px en la prueba): el toque
-  puede perderse. Si te importa, resuélvelo y pruébalo con el dedo puesto.

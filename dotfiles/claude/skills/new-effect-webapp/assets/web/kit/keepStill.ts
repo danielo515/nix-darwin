@@ -1,6 +1,7 @@
-// Template (apps/web/src/kit/keepStill.ts): references/lists.md. On pages with a form or buttons
-// under something that comes in late; a page with `KeepPlace` has that one instead, never both. It
-// needs `:root[data-keeps-still] { overflow-anchor: none; }` (`backToTop.css`).
+// Template (apps/web/src/kit/keepStill.ts): references/lists.md. On every page's `main` but those with
+// `KeepPlace`, which does its part of this. It needs
+// `:root[data-keeps-still] { overflow-anchor: none; }` (`backToTop.css`), and the `main` filling a flex
+// column at least as high as the screen: that is where its room comes from.
 /**
  * What comes and goes above what the person is using does not move it: the page scrolls by as much,
  * in the same turn, so that a finger already on a button lifts from that same button. No browser
@@ -9,10 +10,22 @@
  */
 import { Effect, Number as Num, Option } from "effect";
 import { Mount } from "effect/ui";
-import { remainderOf } from "./keepPlace";
 
 /** On the document while something is used: the browser keeping the place too would move it twice. */
 const keepingAttribute = "data-keeps-still";
+
+/** Whether something is being used, and kept in its place here: nobody else has to move the page. */
+export const isKeepingStill = () =>
+  document.documentElement.hasAttribute(keepingAttribute);
+
+/**
+ * What must not move what is used: everything above it, or only what is above the page, for one
+ * that keeps the place of its own content (`keepPlace.ts`). Two would move it twice.
+ */
+export type KeptFrom = "everything" | "above the page";
+
+/** Of a scroll that fell short: less than a pixel is rounding, more is the page's end. */
+export const remainderOf = (left: number) => (Math.abs(left) < 1 ? left : 0);
 
 /** What is used as one thing: a form whole, for its own messages may move its parts. */
 const usable = "form, a, button, input, textarea";
@@ -25,7 +38,7 @@ const noise = 1;
 
 interface Using {
   readonly element: Element;
-  /** Where it was in the page, whatever the scroll. */
+  /** Where it was in the frame, whatever the scroll. */
   readonly top: number;
   /** Below the screen: the person has gone up from it, and is looking at something else. */
   readonly isBelow: boolean;
@@ -38,7 +51,7 @@ interface Keeping {
   scroll: number;
   /** What the last scroll of ours could not do, for the next: Safari scrolls by whole pixels. */
   owed: number;
-  /** Room lent before the page's content, where there is nothing to scroll back. */
+  /** Room lent before the page, where there is nothing to scroll back. */
   before: number;
   /** A finger is down: whatever it is on is being used until it lifts. */
   isHeld: boolean;
@@ -69,20 +82,29 @@ interface Watcher {
   readonly onLeave: () => void;
 }
 
-/** Tells `watcher` of everything that happens to `page` until the function it gives is called. */
+/** What the page is in, with what comes and goes above it: the bar, the notice of a new version. */
+const frameOf = (page: HTMLElement) => page.parentElement ?? page;
+
+/**
+ * Tells `watcher` of everything that happens to `page` and around it until the function it gives
+ * is called.
+ */
 const watch = (page: HTMLElement, watcher: Watcher) => {
+  const frame = frameOf(page);
   const changes = new MutationObserver(watcher.onChange);
   // What only grows or shrinks (a picture, a font) says so after the layout, before the paint.
   const sizes = new ResizeObserver(watcher.onChange);
   const listening = new AbortController();
   const options = { passive: true, signal: listening.signal } as const;
 
-  changes.observe(page, {
+  changes.observe(frame, {
     childList: true,
     subtree: true,
     characterData: true,
     attributeFilter: ["hidden"],
   });
+  // The frame grows with what is above, unless the page gives it the room it had to spare.
+  sizes.observe(frame);
   sizes.observe(page);
   page.addEventListener("pointerdown", watcher.onPress, options);
   page.addEventListener("focusin", watcher.onFocus, options);
@@ -100,7 +122,9 @@ const watch = (page: HTMLElement, watcher: Watcher) => {
 };
 
 /** Follows `page` until the function it gives is called. */
-const keepStill = (page: HTMLElement) => {
+export const keepStill = (page: HTMLElement, from: KeptFrom) => {
+  const frame = frameOf(page);
+
   const state: Keeping = {
     using: Option.none(),
     scroll: window.scrollY,
@@ -111,11 +135,13 @@ const keepStill = (page: HTMLElement) => {
   };
 
   const topOf = (element: Element) =>
-    element.getBoundingClientRect().top - page.getBoundingClientRect().top;
+    (from === "everything" ? element : page).getBoundingClientRect().top -
+    frame.getBoundingClientRect().top;
 
   const lendBefore = (room: number) => {
     state.before = room;
-    page.style.paddingTop = room === 0 ? "" : `${room}px`;
+    // Outside the page: for one that keeps its own place, nothing in it has moved.
+    page.style.marginTop = room === 0 ? "" : `${room}px`;
   };
 
   /** Makes the page `room` longer than it is, whether or not it fills the screen. */
@@ -276,10 +302,10 @@ const keepStill = (page: HTMLElement) => {
   };
 };
 
-/** Mount it on a page's `main`. */
+/** Mount it on a page's `main`, unless it has `KeepPlace`, which does its part of this. */
 export const KeepsStill = Mount.make("KeepsStill", {}, (page: HTMLElement) =>
   Effect.acquireRelease(
-    Effect.sync(() => keepStill(page)),
+    Effect.sync(() => keepStill(page, "everything")),
     (stop) => Effect.sync(stop),
   ).pipe(Effect.andThen(Effect.never)),
 );
