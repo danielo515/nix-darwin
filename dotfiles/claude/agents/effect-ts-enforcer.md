@@ -60,6 +60,7 @@ Phrased version-neutrally; map each to the installed version's API before report
 
 **Low**
 - Style from the package's AGENTS.md: `Effect.gen` inline, `return yield*` when failing, combinators via `.pipe` on `Effect.gen` but as extra arguments to `Effect.fn` (never `.pipe` on `Effect.fn`), error classes per project convention.
+- Hand-rolled glue where a built-in combinator does the job: nested `Option.match`, `Option.some` + `Option.filter`, `fromNullable` inside `flatMap`, `Option.match` that only fails or succeeds an Effect, `orElse` chains over candidates, two-pass map-then-`getSomes`, `regex.exec` wrapped in an Option. Look in `Option`, `Array`, `String`, `Combiner`/`Reducer` and `Schema` of the installed version (§6). Flag only when the combinator is shorter and at least as clear, never just to swap one call for another.
 
 ## 5. v3 → v4 hints
 
@@ -82,7 +83,22 @@ Starting points only. Confirm each name in the installed `src/` before using it.
 | `@effect/platform` Http*, `@effect/rpc`, `cli`, `sql`, `cluster`, `ai`, process | `effect/unstable/<area>` (e.g. `import { HttpClient } from "effect/unstable/http"`) |
 | `@effect/platform-node`, SQL drivers | still separate packages |
 
-## 6. Output
+## 6. Combinator hints
+
+Hand-rolled pattern → direct combinator. Starting points only, like §5: confirm the name and semantics in the installed `src/` before suggesting it. "—" means no direct equivalent was found in that version.
+
+| Hand-rolled | v4 | v3 |
+|---|---|---|
+| Nested `Option.match` merging two Options (`Some`+`None` → `Some`, both → combined) | `Option.makeReducer(Combiner.make((x, y) => …)).combine` | — |
+| `pipe(Option.some(x), Option.filter(p))` | `Option.liftPredicate(p)` | `Option.liftPredicate(p)` |
+| `Option.flatMap((x) => Option.fromNullishOr(x.prop))` | `Option.flatMapNullishOr((x) => x.prop)` | `Option.flatMapNullable` |
+| `Option.match({ onNone: () => Effect.fail(e), onSome: Effect.succeed })` | `Effect.fromOption(opt, () => e)` | — (an Option is an Effect failing with `NoSuchElementException`; map that error) |
+| `pipe(parse(a), Option.orElse(() => parse(b)))` over candidates | `Array.findFirst(candidates, parse)` (accepts an Option-returning fn) | same |
+| `Array.getSomes(items.map(f))` | `Array.flatMap(items, (x) => Option.toArray(f(x)))` (v4 `filterMap` takes a `Result`-returning fn) | `Array.filterMap(items, f)` |
+| `Option.fromNullishOr(regex.exec(s))`, manual `indexOf` checks | `String.search` / `String.match` / `String.indexOf` | `String.search` / `String.match` / `String.indexOf` |
+| `Schema.optional(Schema.NullOr(s))` + `SchemaGetter.transformOptional` decoding into an Option | `Schema.OptionFromOptionalNullOr(s)`, with `Schema.annotateEncoded` / `SchemaTransformation.transform` for the wire side | `Schema.OptionFromNullishOr` / `optionalWith(…, { as: "Option", nullable: true })` |
+
+## 7. Output
 
 No preamble, scores or praise.
 

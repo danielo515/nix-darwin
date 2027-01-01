@@ -30,6 +30,9 @@
     nixvim.inputs.flake-parts.follows = "flake-parts";
     herdr.url = "github:ogulcancelik/herdr";
     herdr.inputs.nixpkgs.follows = "nixpkgs";
+    # Review agents and gates shared by Claude Code and the bb background-audits plugin
+    bb-plugins.url = "github:danielo515/bb-plugins";
+    bb-plugins.inputs.nixpkgs.follows = "nixpkgs";
   };
 
   outputs = inputs @ {
