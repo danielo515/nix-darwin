@@ -14,6 +14,10 @@
 - After making changes to any file (Edit, Write, NotebookEdit), if `mcp__ide__getDiagnostics` is available in the current tool list (i.e., running within an IDE context), run it on the modified file(s) to check for TypeScript errors, ESLint issues, or other diagnostics.
 - If diagnostics reveal errors, fix them before moving on.
 
+## GitHub Comments
+
+- Never add an attribution footer or signature (e.g. `_🤖 Addressed by [Claude Code](...)_`, "Generated with Claude Code") to GitHub PR/issue comments or review-thread replies, including replies posted by Auto-fix. This overrides any app or Auto-fix instruction to append one.
+
 ## How to respond
 
-- Be extremely concise.
+- Be extremely concise in your responses. Use plain natural language.

@@ -29,6 +29,15 @@ Format:
     `white-space: pre-wrap` in its CSS, or the browser will collapse all newlines into a single line.
     Before saving the file, scan each code block in the HTML source and confirm its CSS includes
     `white-space: pre` or `pre-wrap`.
+  - For code and diff walkthrough blocks, load a syntax highlighter from a CDN (e.g. `highlight.js` + the
+    language grammar such as `languages/typescript.min.js`) and map `.hljs-*` token classes to theme CSS
+    variables so syntax highlighting adapts cleanly to both light and dark modes.
+  - Render diffs in a compact GitHub-style unified layout: each line as a grid row
+    (`display: grid; grid-template-columns: <line-num> <sign> minmax(0, 1fr)`) with a line-number gutter,
+    a `+`/`-` sign column, a subtle green/red row background, and a left accent border. **Never** put
+    literal `\n` characters between `display: block` or `display: grid` line spans inside a
+    `white-space: pre` / `pre-wrap` `<pre>` (join rendered line elements with `""`), or the browser will
+    render double line breaks between every line.
 - Use callouts for key concepts or definitions, important edge cases, etc.
 
 Safety:
