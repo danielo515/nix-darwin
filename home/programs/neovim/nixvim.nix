@@ -66,11 +66,11 @@
   # ~/.config/nvim/init.lua tracks the active home-manager generation, so a
   # restart after darwin-rebuild loads the new config; the session keeps layout.
   userCommands.Reload = {
-    desc = "Restart nvim with the latest config, keeping windows and buffers";
+    desc = "Restart nvim with the latest config, keeping windows and buffers (! closes running terminals)";
+    bang = true;
     command.__raw = ''
-      function()
+      function(opts)
         local session = vim.fn.stdpath("state") .. "/reload-session.vim"
-        vim.cmd.mksession({ session, bang = true })
         if vim.g.reload_loop == 1 then
           local unsaved = vim.tbl_filter(function(buf)
             return vim.bo[buf].buflisted and vim.bo[buf].modified
@@ -99,6 +99,7 @@
           vim.notify("Reload: plugins changed since this nvim started; quit and reopen it", vim.log.levels.ERROR)
           return
         end
+        vim.cmd.mksession({ session, bang = true })
         -- Wait for startup.nvim's deferred cursor move on its welcome page before loading the session.
         vim.cmd("restart lua vim.defer_fn(function() vim.cmd.source(" .. string.format("%q", session) .. ") end, 50)")
       end
@@ -163,19 +164,19 @@
               return '<Ignore>'
             end, { expr = true, desc = "Previous git hunk" })
 
-            -- Hunk actions under ,h (localleader)
+            map('n', '<localleader>h', function() gs.nav_hunk('next') end, { desc = "Next hunk" })
+            map('n', '<localleader>H', function() gs.nav_hunk('prev') end, { desc = "Previous hunk" })
+
             local ok, wk = pcall(require, 'which-key')
-            if ok then wk.add({ { '<localleader>h', group = 'Git hunks', mode = { 'n', 'v' }, buffer = bufnr } }) end
-            map('n', '<localleader>hn', function() gs.nav_hunk('next') end, { desc = "Next hunk" })
-            map('n', '<localleader>hN', function() gs.nav_hunk('prev') end, { desc = "Previous hunk" })
-            map('n', '<localleader>hs', gs.stage_hunk, { desc = "Stage hunk" })
-            map('n', '<localleader>hr', gs.reset_hunk, { desc = "Reset hunk" })
-            map('v', '<localleader>hs', function() gs.stage_hunk { vim.fn.line('.'), vim.fn.line('v') } end, { desc = "Stage hunk" })
-            map('v', '<localleader>hr', function() gs.reset_hunk { vim.fn.line('.'), vim.fn.line('v') } end, { desc = "Reset hunk" })
-            map('n', '<localleader>hp', gs.preview_hunk, { desc = "Preview hunk" })
-            map('n', '<localleader>hb', function() gs.blame_line { full = true } end, { desc = "Blame line" })
-            map('n', '<localleader>hd', gs.diffthis, { desc = "Diff this" })
-            map('n', '<localleader>hu', gs.undo_stage_hunk, { desc = "Undo stage hunk" })
+            if ok then wk.add({ { '<leader>h', group = 'Git hunk', mode = { 'n', 'v' }, buffer = bufnr } }) end
+            map('n', '<leader>hs', gs.stage_hunk, { desc = "Stage hunk" })
+            map('n', '<leader>hr', gs.reset_hunk, { desc = "Reset hunk" })
+            map('v', '<leader>hs', function() gs.stage_hunk { vim.fn.line('.'), vim.fn.line('v') } end, { desc = "Stage hunk" })
+            map('v', '<leader>hr', function() gs.reset_hunk { vim.fn.line('.'), vim.fn.line('v') } end, { desc = "Reset hunk" })
+            map('n', '<leader>hp', gs.preview_hunk, { desc = "Preview hunk" })
+            map('n', '<leader>hb', function() gs.blame_line { full = true } end, { desc = "Blame line" })
+            map('n', '<leader>hd', gs.diffthis, { desc = "Diff this" })
+            map('n', '<leader>hu', gs.undo_stage_hunk, { desc = "Undo stage hunk" })
           end
         '';
       };
